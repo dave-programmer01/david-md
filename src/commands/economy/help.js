@@ -19,7 +19,7 @@ const GUIDE = [
   ["Joint", ".jointdeposit .jointwithdraw .jointbalance .jointpay .jointsettings .jointassets .approve .deny"],
   ["Family", ".family .havechild .adopt .beneficiary .retire .legacy"],
   ["Team", ".teamup (create|invite|accept|fund|balance|withdraw|projects|project|build|assets|promote|settings|leave|top)"],
-  ["Crime (game only)", ".steal .mug .blackmail then .confirm · .rob @user [car] then others .join · .court .verdict · .wanted .crimeprofile .crimehistory"],
+  ["Crime (game only)", ".steal .mug .blackmail then .confirm · .rob @user [car] then others .join · .heist (₲500k bank job) with .supplies .join .bail · .court .verdict · .wanted .crimeprofile .crimehistory"],
   ["World", ".top [group|weekly|bank|level|business|couples|teams|families] .networth .economyweather .news .npc .vibe .p (your card) .bal (your money) .certificate"],
   ["Account", ".register <username> .search @username .edprofile .username .optout"],
 ];

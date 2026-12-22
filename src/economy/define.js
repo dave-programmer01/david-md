@@ -1,5 +1,6 @@
 const core = require("./core");
 const world = require("./world");
+const crime = require("./crime");
 const { numberOf } = require("../lib/ctx");
 
 /**
@@ -46,6 +47,13 @@ async function execute(ctx, def) {
       else if (!def.guest) {
         core.fail(
           `👋 You're not in the economy yet, ${ctx.pushName}!\n\nPick a username and join:\n*${E.p}register <username>*`
+        );
+      }
+
+      if (E.me && crime.OUTSIDE.has(def.name) && crime.jailed(E.me, E.now)) {
+        core.fail(
+          `🚔 You're in jail for another *${core.dur(E.me.jail - E.now)}*.\n` +
+            `Serve your time, or get out now for *${core.money(crime.BAIL)}*: *${E.p}bail*`
         );
       }
 

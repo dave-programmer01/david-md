@@ -1,6 +1,6 @@
 # David-MD
 
-A multi-purpose WhatsApp bot with **264 commands** — stickers, group moderation,
+A multi-purpose WhatsApp bot with **267 commands** — stickers, group moderation,
 downloads, media editing, a full community economy game and more. Deploy your own copy in a couple of minutes.
 
 ---
@@ -197,7 +197,8 @@ crime with getaway cars and player juries. Balances follow each player across ev
 .job                  pick a job, then .work every 2 minutes
 .bj 500               blackjack, then .hit, .stand or .double
 .flip 500             double or nothing
-.rob @user            plan a heist; others .join while your car has seats
+.rob @user            rob a player; others .join while your car has seats
+.heist                rob the bank together for 500k, or end up in jail
 .ecoadmin stats       owner tools: stats, give, take, level, reset
 ```
 
@@ -263,7 +264,7 @@ command works without one.
 ## Development
 
 ```bash
-npm run check     # loads all 264 commands, validates the registry, renders the menu
+npm run check     # loads all 267 commands, validates the registry, renders the menu
 npm run test:economy   # plays through the whole economy, then fuzzes it
 ```
 

@@ -110,7 +110,7 @@ module.exports = [
       return (
         `🛒 *Daily shop*${w.prices !== 1 ? `  ${w.emoji} _${w.name} prices_` : ""}\n\n${shelf(world.dailyShop(E.now))}\n\n` +
         `Buy with *${E.p}buydaily <number> [qty]*\n_New stock in ${core.dur(world.untilNext(E.now, DAY))}._\n\n` +
-        `*Always in stock*\n🏎️ *${E.p}cars* — from scooters to supercars\n🔫 *${E.p}weapons* — for heists, and for guarding against them\n` +
+        `*Always in stock*\n🏎️ *${E.p}cars* — from scooters to supercars\n🔫 *${E.p}weapons* — for robberies, and for guarding against them\n🧰 *${E.p}supplies* — for cracking the bank in a ${E.p}heist\n` +
         `🏰 *${E.p}properties* — villas, mansions, a yacht\n_Buy any of them by name, e.g. ${E.p}buy ferrari_` +
         (E.me ? `\n👛 You have ${money(E.me.wallet)}` : "")
       );
@@ -135,10 +135,12 @@ module.exports = [
     },
   }),
 
-  showroom("cars", ["vehicles", "garage"], "vehicle", "🏎️ *Showroom*", "Cars for your heists — more seats, bigger crew",
-    (E) => `Take one on a heist with ${E.p}rob @user <car>`),
-  showroom("weapons", ["guns", "armory"], "weapon", "🔫 *Weapons*", "Weapons for heists, and for guarding against them",
+  showroom("cars", ["vehicles", "garage"], "vehicle", "🏎️ *Showroom*", "Cars for your robberies — more seats, bigger crew",
+    (E) => `Take one on a robbery with ${E.p}rob @user <car>. Any car helps in a ${E.p}heist.`),
+  showroom("weapons", ["guns", "armory"], "weapon", "🔫 *Weapons*", "Weapons for robberies, and for guarding against them",
     () => "Your crew brings the best one each of them owns. Get caught and the police keep it."),
+  showroom("supplies", [], "supply", "🧰 *Heist supplies*", "What your crew needs to crack the bank vault",
+    (E) => `Your crew needs one of each between you. They're used up in the ${E.p}heist, win or lose.`),
 
   define({
     name: "blackmarket",

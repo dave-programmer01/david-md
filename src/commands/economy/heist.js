@@ -2,77 +2,58 @@ const define = require("../../economy/define");
 const core = require("../../economy/core");
 const world = require("../../economy/world");
 const heist = require("../../economy/heist");
-const { checkTarget } = require("../../economy/crime");
+const crews = require("../../economy/crews");
+const crime = require("../../economy/crime");
+const { joinRobbery } = require("./rob");
 const { MIN, ITEMS } = require("../../economy/data");
 const registry = require("../../lib/registry");
 
-const { C, fail } = core;
+const { fail, money } = core;
 
-const REPLAN = 10 * MIN; // so one player can't keep calling out the same group
+const REPLAN = 10 * MIN; // after a plan nobody joined, which doesn't cost the day's heist
 
-const rideText = (id) => `${heist.rideOf(id).emoji} ${id ? heist.rideOf(id).name : "on foot"}`;
-
-/** Things that keep someone out of any crew, whoever planned it. */
-async function checkFree(E, target) {
-  const { me, now } = E;
-  if (Object.values(await heist.all(E.tx)).some((h) => h.crew.includes(me.id))) fail("❌ You're already in a crew. One heist at a time.");
-  const wait = (me.cd.rob || 0) + heist.COOLDOWN - now;
-  if (wait > 0) fail(`⏳ Lie low for *${core.dur(wait)}* before another heist.`);
-  checkTarget(E, target);
+async function checkFree(E) {
+  const { me } = E;
+  if (await crews.busy(E.tx, me.id)) fail("❌ You're already in a crew. One job at a time.");
+  if (core.level(me) < crime.MIN_LEVEL) fail(`🐣 You need to be *level ${crime.MIN_LEVEL}* for a life of (pretend) crime.`);
+  const wait = (me.cd.heist || 0) + heist.COOLDOWN - E.now;
+  if (wait > 0) fail(`⏳ You've done a heist already. You can do another in *${core.dur(wait)}*.`);
 }
 
-/** The open heist as the group sees it. */
+/** The plan as the group sees it: who's in, what's missing, and what to buy. */
 async function lobby(E, h) {
-  const crew = await heist.crewOf(E.tx, h);
-  const target = await E.tx.get(C.USERS, h.target);
-  if (!target || crew[0]?.id !== h.leader) return "🚫 This heist is about to be called off — somebody left the economy.";
-  const free = h.seats - crew.length;
+  const crew = await crews.members(E.tx, h);
+  if (crew[0]?.id !== h.leader) return "🚫 This heist is about to be called off — whoever planned it left the economy.";
+  const { supplies, armed, car, odds } = heist.prepare(crew);
+  const prices = Object.fromEntries(world.alwaysStocked(E.now, ["supply"]).map((x) => [x.id, x.price]));
   return (
-    `Target: *${target.username}*\nRide: *${rideText(h.vehicle)}* — ${h.seats} seats\n` +
-    `Crew (${crew.length}/${h.seats}):\n` +
-    crew.map((u) => {
-      const weapon = heist.weaponOf(u);
-      return `• ${u.username}${u.id === h.leader ? " _(driver)_" : ""}${weapon ? ` ${core.itemLabel(weapon)}` : ""}`;
-    }).join("\n") +
-    `\n\nChance of success: *${Math.round(heist.odds(crew, target, h.vehicle, E.now) * 100)}%*\n` +
-    `${free ? `*${E.p}join* — ${free} seat${free === 1 ? "" : "s"} left. ` : "The car is full. "}` +
-    `It goes off in *${core.dur(h.goesAt - E.now)}*`
-  );
-}
-
-/** "van" -> the car to take. With nothing typed, the roomiest one they own. */
-function pickRide(E, text) {
-  const cars = heist.carsOf(E.me);
-  if (!text) return cars[0] || null;
-  if (/^(on )?(foot|walk|walking)$/i.test(text)) return null;
-  const id = core.findItem(text);
-  if (id && cars.includes(id)) return id;
-  if (id && ITEMS[id].kind === "vehicle") fail(`❌ You don't have a ${ITEMS[id].name}. See *${E.p}cars*`);
-  return fail(
-    `❌ I don't know the car "${text}".\n` +
-      (cars.length ? `You have: ${cars.map((c) => core.itemLabel(c)).join(", ")}` : `You don't have a car yet — see *${E.p}cars*`)
+    `*Crew (${crew.length}):* ${crew.map((u) => u.username).join(", ")}\n\n*Supplies*\n` +
+    heist.SUPPLIES.map((id) =>
+      supplies[id]
+        ? `✅ ${core.itemLabel(id)} _(${supplies[id].username})_`
+        : `❌ ${core.itemLabel(id)} +${Math.round(ITEMS[id].boost * 100)}% — *${E.p}buy ${id}* (${money(prices[id])})`).join("\n") +
+    `\n${car ? "✅" : "❌"} 🚗 Getaway car   ${armed ? "✅" : "❌"} 🔫 Armed: ${armed}\n\n` +
+    `Chance of success: *${Math.round(odds * 100)}%*\n*${E.p}join* to get in — it starts in *${core.dur(h.goesAt - E.now)}*`
   );
 }
 
 const join = define({
   name: "join",
-  desc: "Join the heist being planned in this group (game only)",
+  desc: "Join the heist or robbery being planned in this group (game only)",
   usage: ".join",
   run: async (E) => {
     const { me, tx } = E;
-    const h = await heist.at(tx, E.ctx.chat);
+    const robbery = await crews.at(tx, "rob", E.ctx.chat);
+    if (robbery) return joinRobbery(E, robbery);
+    const h = await crews.at(tx, "heist", E.ctx.chat);
     if (!h) {
       fail(
-        `🤷 There's no heist to join here. Start one with *${E.p}rob @user*` +
+        `🤷 There's nothing to join here. Start a *${E.p}heist*, or *${E.p}rob @user*` +
           (E.ctx.isOwner ? `\n_To add me to a group: ${E.p}join <invite link>_` : "")
       );
     }
     if (h.crew.includes(me.id)) fail("✅ You're already in the crew.");
-    if (h.target === me.id) fail("😅 They're coming for *you*. You can't get in the car.");
-    const target = await tx.get(C.USERS, h.target);
-    if (!target) fail("❌ The target has left the economy.");
-    if (h.crew.length >= h.seats) fail(`❌ No room — ${h.vehicle ? `the ${ITEMS[h.vehicle].name} seats` : "a crew on foot is"} ${h.seats}.`);
-    await checkFree(E, target);
+    await checkFree(E);
     h.crew.push(me.id);
     return `🙋 ${E.at(me)} is in!\n\n${await lobby(E, h)}`;
   },
@@ -80,9 +61,9 @@ const join = define({
 
 // `.join <invite link>` is how the owner adds the bot to a group, and it was
 // here first, so a link still means that.
-const joinHeist = join.execute;
+const joinCrew = join.execute;
 join.execute = async (ctx) => {
-  if (!/chat\.whatsapp\.com\//i.test(ctx.text || "")) return joinHeist(ctx);
+  if (!/chat\.whatsapp\.com\//i.test(ctx.text || "")) return joinCrew(ctx);
   const joinGroup = registry.resolve("joingroup");
   const denial = require("../../handlers/message").checkPermission(joinGroup, ctx);
   return denial ? ctx.reply(denial) : joinGroup.execute(ctx);
@@ -90,27 +71,27 @@ join.execute = async (ctx) => {
 
 module.exports = [
   define({
-    name: "rob",
-    aliases: ["heist"],
-    desc: "Plan a heist on another player and gather a crew (game only)",
-    usage: ".rob @user [car]  |  .rob go  |  .rob cancel  |  .rob leave",
+    name: "heist",
+    aliases: ["bankheist"],
+    desc: "Rob the bank with your group — ₲500,000 or jail (game only)",
+    usage: ".heist  |  .heist go  |  .heist cancel  |  .heist leave",
     permission: "group",
     run: async (E) => {
       const { me, tx, now } = E;
       const chat = E.ctx.chat;
       const sub = (E.args[0] || "").toLowerCase();
-      const open = await heist.at(tx, chat);
+      const open = await crews.at(tx, "heist", chat);
 
       if (["go", "cancel", "leave"].includes(sub)) {
-        if (!open) fail(`🤷 No heist is being planned here. Start one with *${E.p}rob @user*`);
+        if (!open) fail(`🤷 No heist is being planned here. Start one with *${E.p}heist*`);
         if (sub === "leave" && open.leader !== me.id) {
           if (!open.crew.includes(me.id)) fail("❌ You're not in this crew.");
           open.crew = open.crew.filter((id) => id !== me.id);
-          return `🚪 ${E.at(me)} got out of the car.\n\n${await lobby(E, open)}`;
+          return `🚪 ${E.at(me)} backed out.\n\n${await lobby(E, open)}`;
         }
-        if (open.leader !== me.id) fail("❌ Only the driver can do that.");
+        if (open.leader !== me.id) fail("❌ Only whoever planned it can do that.");
         if (sub !== "go") {
-          delete (await heist.all(tx))[chat];
+          delete (await crews.all(tx, "heist"))[chat];
           return `🚫 ${E.at(me)} called off the heist.`;
         }
         if (open.crew.length < heist.MIN_CREW) fail(`❌ You need at least ${heist.MIN_CREW} people. Get someone to *${E.p}join*.`);
@@ -120,40 +101,43 @@ module.exports = [
       }
 
       if (open) {
-        const plan = `🚨 *A heist is being planned here*\n\n${await lobby(E, open)}`;
-        return open.leader === me.id ? `${plan}\n\n*${E.p}rob go* to leave now · *${E.p}rob cancel*` : plan;
+        const plan = `🏦 *A bank heist is being planned here*\n\n${await lobby(E, open)}`;
+        return open.leader === me.id ? `${plan}\n\n*${E.p}heist go* to start now · *${E.p}heist cancel*` : plan;
       }
+      if (await crews.at(tx, "rob", chat)) fail(`🚨 A robbery is being planned here. Wait until it's over.`);
 
-      if (!E.args.length && !E.ctx.quoted) {
-        const cars = heist.carsOf(me);
-        return (
-          `🚨 *Heists*\n\n*${E.p}rob @user [car]* — plan one, then others *${E.p}join*\n\n` +
-          `Your car decides how many fit:\n` +
-          (cars.length ? cars.map((id) => `${core.itemLabel(id)} — ${ITEMS[id].desc}`).join("\n") : `👟 On foot — just you and one other. See *${E.p}cars*`) +
-          `\n\nWeapons raise the odds: *${E.p}weapons*\n_The loot is split evenly. If you're caught, everyone is fined and loses the weapon they brought._`
-        );
-      }
-
-      const { user, rest } = await core.needOther(E, `${E.p}rob @user`);
-      const vehicle = pickRide(E, rest.join(" "));
-      await checkFree(E, user);
-      const healing = (user.cd.robbed || 0) + heist.RECOVERY - now;
-      if (healing > 0) fail(`🚓 The police are still outside ${user.username}'s place. Try again in *${core.dur(healing)}*.`);
-      const heists = await heist.all(tx);
-      if (Object.values(heists).some((h) => h.target === user.id)) fail(`👀 Another crew is already after ${user.username}.`);
-      if (user.wallet + user.bank < heist.FLOOR) fail(`🪙 ${user.username} doesn't have enough to be worth a heist.`);
-      core.cooldown(me, "robplan", REPLAN, "You only just planned a heist");
-
-      const h = { chat, leader: me.id, target: user.id, vehicle, seats: heist.rideOf(vehicle).seats, crew: [me.id], goesAt: now + heist.LOBBY_MS };
-      heists[chat] = h;
+      await checkFree(E);
+      core.cooldown(me, "heistplan", REPLAN, "You only just planned a heist");
+      const h = { chat, leader: me.id, crew: [me.id], goesAt: now + heist.LOBBY_MS };
+      (await crews.all(tx, "heist"))[chat] = h;
       tx.after(() => world.wakeIn(heist.LOBBY_MS + 500));
       return (
-        `🚨 *HEIST!* ${E.at(me)} is planning to rob ${E.at(user)}\n\n${await lobby(E, h)}\n\n` +
-        `_${user.username}: most of what's in your bank is out of their reach, and a bodyguard stops them cold._\n` +
-        `_Driver: ${E.p}rob go to leave now, ${E.p}rob cancel to call it off._`
+        `🏦 *BANK HEIST!* ${E.at(me)} is putting a crew together.\n\n` +
+        `There's *${money(heist.VAULT)}* in the vault, split between everyone who joins. ` +
+        `Get caught and you all go to jail for ${core.dur(crime.JAIL_MS)}.\n\n${await lobby(E, h)}\n\n` +
+        `_One heist a day each. ${E.p}heist go starts it early, ${E.p}heist cancel calls it off._`
       );
     },
   }),
 
   join,
+
+  define({
+    name: "bail",
+    desc: "Pay to get out of jail, or get someone else out (game only)",
+    usage: ".bail  |  .bail @user",
+    run: async (E) => {
+      const { me, now } = E;
+      // Someone in jail who just types .bail means themselves, whatever they're replying to.
+      const self = !E.args.length && crime.jailed(me, now);
+      const user = self ? me : (await core.target(E))?.user || me;
+      if (!crime.jailed(user, now)) fail(user.id === me.id ? "😇 You're not in jail." : `😇 ${user.username} isn't in jail.`);
+      core.take(me, crime.BAIL, user.id === me.id ? "Bail" : `Bail for ${user.username}`);
+      await core.toTreasury(E.tx, crime.BAIL);
+      delete user.jail;
+      return user.id === me.id
+        ? `🔓 ${E.at(me)} paid *${money(crime.BAIL)}* bail and walked out a free person.`
+        : `🔓 ${E.at(me)} paid *${money(crime.BAIL)}* to get ${E.at(user)} out of jail. That's a friend.`;
+    },
+  }),
 ];

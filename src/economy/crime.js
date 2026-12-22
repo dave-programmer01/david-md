@@ -1,5 +1,5 @@
 const core = require("./core");
-const { HOUR, DAY } = require("./data");
+const { MIN, HOUR, DAY } = require("./data");
 
 const { fail } = core;
 
@@ -9,6 +9,16 @@ const { fail } = core;
  */
 const MIN_LEVEL = 3;
 const SAME_TARGET = 6 * HOUR;
+
+// Jail is where a failed bank heist ends. `user.jail` is when they get out.
+const JAIL_MS = 15 * MIN;
+const BAIL = 5_000;
+const jailed = (u, now) => (u.jail || 0) > now;
+/** Commands that need you to be a free person. Money and social ones still work. */
+const OUTSIDE = new Set([
+  "work", "beg", "fish", "hunt", "mine", "flip", "blackjack",
+  "steal", "mug", "blackmail", "confirm", "rob", "heist", "join", "buyblack",
+]);
 
 const stars = (heat) => (heat ? "⭐".repeat(heat) : "none");
 
@@ -49,4 +59,7 @@ function addHeat(u, stars, burner, now) {
 
 const fineFor = (u, share, min) => Math.max(min, Math.min(20_000, Math.round((u.wallet + u.bank) * share)));
 
-module.exports = { MIN_LEVEL, SAME_TARGET, stars, record, shielded, checkTarget, markTarget, addHeat, fineFor };
+module.exports = {
+  MIN_LEVEL, SAME_TARGET, JAIL_MS, BAIL, OUTSIDE, jailed,
+  stars, record, shielded, checkTarget, markTarget, addHeat, fineFor,
+};

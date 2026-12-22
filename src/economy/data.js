@@ -10,7 +10,7 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-// kind: tool | consumable | gift | ring | collectible | black | vehicle | weapon
+// kind: tool | consumable | gift | ring | collectible | black | vehicle | weapon | supply
 const ITEMS = {
   // Tools — owning one is enough, they never wear out.
   rod: { name: "Fishing Rod", emoji: "🎣", price: 2500, kind: "tool", desc: "+50% from .fish and better rare catches" },
@@ -65,12 +65,21 @@ const ITEMS = {
   shotgun: { name: "Shotgun", emoji: "💥", price: 25000, kind: "weapon", power: 0.05 },
   rifle: { name: "Rifle", emoji: "🎯", price: 60000, kind: "weapon", power: 0.08 },
   grenade: { name: "Grenade", emoji: "💣", price: 15000, kind: "weapon", power: 0.12, once: true },
+
+  // Heist supplies — always in stock. A crew needs one of each between them,
+  // and `boost` is added to their chance of cracking the vault.
+  radio: { name: "Walkie-Talkies", emoji: "📻", price: 3000, kind: "supply", boost: 0.04 },
+  blueprints: { name: "Blueprints", emoji: "🗺️", price: 5000, kind: "supply", boost: 0.06 },
+  drill: { name: "Power Drill", emoji: "🛠️", price: 8000, kind: "supply", boost: 0.08 },
+  hackkit: { name: "Hacking Kit", emoji: "📟", price: 12000, kind: "supply", boost: 0.1 },
+  thermite: { name: "Thermite", emoji: "🧨", price: 15000, kind: "supply", boost: 0.12 },
 };
 
 const points = (n) => `${Math.round(n * 100)}%`;
 for (const item of Object.values(ITEMS)) {
   if (item.kind === "vehicle") item.desc = `Seats ${item.seats} in a .rob${item.speed ? `, +${points(item.speed)} success` : ""}`;
   if (item.kind === "weapon") item.desc = `+${points(item.power)} success in a .rob${item.once ? " (used up)" : `, and −${points(item.power)} for anyone robbing you`}`;
+  if (item.kind === "supply") item.desc = `+${points(item.boost)} success in a .heist (used up)`;
 }
 
 const SHOP_POOL = ["rod", "bow", "pickaxe", "laptop", "coffee", "energy", "clover", "padlock", "bodyguard", "rose", "chocolate", "teddy", "perfume", "necklace"];

@@ -10,7 +10,7 @@ const C = {
   NAMES: "eco_names",     // lowercase username -> accountId
   TEAMS: "eco_teams",     // teamId -> team
   COUPLES: "eco_couples", // coupleId -> couple
-  WORLD: "eco_world",     // state | news | auctions | trials | heists
+  WORLD: "eco_world",     // state | news | auctions | trials | robberies | bankHeists
 };
 
 /** A player-facing refusal. Aborts the transaction, so nothing half-applies. */

@@ -1,5 +1,6 @@
 const store = require("../store");
 const core = require("./core");
+const robbery = require("./robbery");
 const heist = require("./heist");
 const {
   MIN, HOUR, DAY, ITEMS, SHOP_POOL, BLACK_POOL, PROPERTIES, BUSINESSES, STOCKS, PROJECTS, WEATHERS,
@@ -47,8 +48,8 @@ function dailyShop(now = Date.now()) {
 const blackMarket = (now = Date.now()) =>
   rotation(BLACK_POOL, 3, `black:${slot(now, BLACK_MS)}`, [0.9, 1.4], weatherAt(now).prices);
 
-/** Cars and weapons don't rotate: nobody should wait a week for the one they saved up for. */
-const alwaysStocked = (now = Date.now(), kinds = ["vehicle", "weapon"]) =>
+/** Cars, weapons and heist supplies don't rotate: nobody should wait a week for the one they saved up for. */
+const alwaysStocked = (now = Date.now(), kinds = ["vehicle", "weapon", "supply"]) =>
   Object.keys(ITEMS)
     .filter((id) => kinds.includes(ITEMS[id].kind))
     .map((id) => ({ id, price: Math.round((ITEMS[id].price * weatherAt(now).prices) / 10) * 10 }));
@@ -313,6 +314,7 @@ async function tick(tx, now = Date.now()) {
 
   await settleAuctions(tx, now);
   await closeTrials(tx, now);
+  await robbery.settle(tx, now);
   await heist.settle(tx, now);
 }
 
@@ -376,7 +378,7 @@ async function tickNow() {
   }
 }
 
-// Auctions, trials and heists have deadlines, and people expect them to end on
+// Auctions, trials, robberies and heists have deadlines, and people expect them to end on
 // time even if nobody happens to type a command.
 let timer = null;
 function start() {

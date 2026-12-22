@@ -142,9 +142,14 @@ async function checkBooks() {
     if (!t.members.includes(t.leader) || t.officers.some((id) => !t.members.includes(id))) problems.push(`team ${t.name} ranks`);
     for (const id of t.members) if (users[id]?.teamId !== t.id) problems.push(`team ${t.name} has a ghost`);
   }
-  for (const [chat, h] of Object.entries((await db.raw().get(C.WORLD, "heists")) || {})) {
-    if (h.chat !== chat || h.crew[0] !== h.leader || h.crew.length > h.seats || new Set(h.crew).size !== h.crew.length || h.crew.includes(h.target)) problems.push(`heist ${JSON.stringify(h)}`);
+  const signedUp = [];
+  for (const kind of ["robberies", "bankHeists"]) {
+    for (const [chat, h] of Object.entries((await db.raw().get(C.WORLD, kind)) || {})) {
+      signedUp.push(...h.crew);
+      if (h.chat !== chat || h.crew[0] !== h.leader || h.crew.length > (h.seats || Infinity) || h.crew.includes(h.target)) problems.push(`${kind} ${JSON.stringify(h)}`);
+    }
   }
+  if (new Set(signedUp).size !== signedUp.length) problems.push("someone is in two crews at once");
   assert.deepStrictEqual(problems, []);
 }
 
@@ -531,7 +536,7 @@ test("always in stock: cars, weapons and homes by name", async () => {
   assert.deepStrictEqual([u.inv, u.props.map((p) => p.type)], [{ ferrari: 1, grenade: 3 }, ["yacht", "mansion"]]);
 });
 
-test("heist: the car limits the crew, the loot is split, nothing is minted", async () => {
+test("robbery: the car limits the crew, the loot is split, nothing is minted", async () => {
   const crew = [cat, dan, eve];
   const ready = async (car) => {
     for (const p of [...crew, ann]) await patch(p, (u) => {
@@ -550,9 +555,9 @@ test("heist: the car limits the crew, the loot is split, nothing is minted", asy
 
   // On foot there's room for one other.
   await ready();
-  has(await say(cat, ".join"), /no heist to join/);
+  has(await say(cat, ".join"), /nothing to join/);
   has(await say(cat, ".rob {ann} van"), /don't have a Getaway Van/);
-  has(await say(cat, ".rob {ann}"), /HEIST!.*on foot\* — 2 seats/s);
+  has(await say(cat, ".rob {ann}"), /ROBBERY!.*on foot\* — 2 seats/s);
   has(await say(ann, ".join"), /coming for \*you\*/);
   has(await say(bob, ".join"), /own partner/);
   has(await say(cat, ".rob go"), /at least 2/);
@@ -570,7 +575,7 @@ test("heist: the car limits the crew, the loot is split, nothing is minted", asy
   await patch(eve, (u) => { u.inv = { rifle: 1 }; });
   has(await say(cat, ".rob {ann}"), /Family Sedan\* — 4 seats/);
   await say(dan, ".join");
-  has(await say(eve, ".join", { chat: LID_GROUP }), /no heist to join/);
+  has(await say(eve, ".join", { chat: LID_GROUP }), /nothing to join/);
   has(await say(eve, ".join"), /3\/4.*Rifle.*1 seat left/s);
   has(await say(eve, ".join"), /already in the crew/);
   has(await say(dan, ".rob {bob}", { chat: LID_GROUP }), /already in a crew/);
@@ -606,7 +611,7 @@ test("heist: the car limits the crew, the loot is split, nothing is minted", asy
   await say(cat, ".rob {ann}");
   await say(dan, ".join");
   await patch(ann, (u) => { u.effects.guard = Date.now() + HOUR; });
-  has(await say(cat, ".rob go"), /heist is off.*bodyguard/s);
+  has(await say(cat, ".rob go"), /robbery is off.*bodyguard/s);
   assert.strictEqual((await acc(ann)).wallet, 100_000);
   await ready("sedan");
   await say(cat, ".rob {ann}");
@@ -618,7 +623,90 @@ test("heist: the car limits the crew, the loot is split, nothing is minted", asy
   skip(3 * MIN);
   await core.runAfters(await core.exclusive(world.runTick));
   has(outbox.at(-1).text, /Nobody got in/);
-  assert.deepStrictEqual(await db.raw().get(C.WORLD, "heists"), {});
+  assert.deepStrictEqual(await db.raw().get(C.WORLD, "robberies"), {});
+});
+
+test("bank heist: supplies, split, jail, bail, one a day", async () => {
+  const everyone = [ann, bob, cat, dan, eve];
+  const ready = async () => {
+    for (const p of everyone) await patch(p, (u) => {
+      Object.assign(u, { xp: 5000, wallet: 50_000, bank: 0, cd: {}, inv: {}, effects: {}, quests: null });
+      u.crime.heat = 0;
+      delete u.jail;
+    });
+  };
+  const wallets = async () => Promise.all(everyone.map(async (p) => (await acc(p)).wallet));
+
+  await ready();
+  has(await say(cat, ".supplies"), /Walkie-Talkies.*Blueprints.*Power Drill.*Hacking Kit.*Thermite/s);
+  await patch(dan, (u) => { u.xp = 0; });
+  has(await say(dan, ".heist"), /level 3/);
+  const start = await say(cat, ".heist");
+  has(start, /BANK HEIST!.*₲500,000.*❌ 🛠️ Power Drill \+8% — \*\.buy drill\*.*success: \*5%\*.*starts in \*3m\*/s);
+  has(await say(cat, ".heist go"), /at least 2/);
+  has(await say(cat, ".rob {ann}"), /bank heist is being planned/);
+  has(await say(dan, ".join"), /level 3/);
+  has(await say(eve, ".join"), /is in!.*success: \*9%\*/s);
+  has(await say(eve, ".join"), /already in the crew/);
+  has(await say(eve, ".rob {ann}", { chat: LID_GROUP }), /already in a crew/);
+  has(await say(eve, ".heist", { chat: LID_GROUP }), /already in a crew/);
+  has(await say(eve, ".heist cancel"), /Only whoever planned it/);
+  has(await say(ann, ".join"), /is in!/);
+  has(await say(ann, ".heist leave"), /backed out/);
+  await say(ann, ".join");
+
+  // Shopping while the clock runs: one of each counts, and only one is used up.
+  for (const item of ["radio", "blueprints", "drill", "hacking kit"]) has(await say(eve, `.buy ${item}`), /Bought/);
+  await say(cat, ".buy drill");
+  await say(ann, ".buy thermite");
+  await patch(ann, (u) => { u.inv.pistol = 1; u.inv.scooter = 1; });
+  has(await say(cat, ".heist"), /✅ 🧨 Thermite _\(\w+\)_.*✅ 🚗 Getaway car.*Armed: 1.*success: \*60%\*/s);
+  let before = await wallets();
+  skip(3 * MIN + 1000);
+  await withDice(0.59, async () => core.runAfters(await core.exclusive(world.runTick)));
+  has(outbox.at(-1).text, /VAULT IS EMPTY.*₲166,666\* each.*Used up/s);
+  let after = await wallets();
+  assert.deepStrictEqual(after.map((n, i) => n - before[i]), [166_666, 0, 166_666, 0, 166_666]);
+  assert.deepStrictEqual([(await acc(cat)).inv, (await acc(eve)).inv, (await acc(ann)).inv], [{}, { drill: 1 }, { pistol: 1, scooter: 1 }]);
+  has(await say(cat, ".heist"), /done a heist already.*23h 5\dm|done a heist already.*1d/s);
+  has(await say(bob, ".heist"), /BANK HEIST/); // the others still have theirs
+  has(await say(eve, ".join"), /done a heist already/);
+  has(await say(bob, ".heist cancel"), /called off/);
+  has(await say(bob, ".heist"), /only just planned/);
+
+  // Nobody joins: off, and the day's heist isn't spent.
+  await ready();
+  await say(cat, ".heist");
+  skip(4 * MIN);
+  await core.runAfters(await core.exclusive(world.runTick));
+  has(outbox.at(-1).text, /heist is off.*nobody robs a bank alone/s);
+  assert.strictEqual((await acc(cat)).cd.heist, undefined);
+  skip(10 * MIN);
+
+  // Caught: jail for everyone, and out by bail, a friend, or time.
+  await say(cat, ".heist");
+  await say(dan, ".join");
+  await say(eve, ".join");
+  before = await wallets();
+  has(await withDice(0.99, () => say(cat, ".heist go")), /BUSTED!.*going to jail.*\*15m\*.*₲5,000/s);
+  assert.deepStrictEqual(await wallets(), before);
+  await patch(cat, (u) => { u.job = "dogwalker"; });
+  for (const c of ["work", "fish", "beg", "flip 100", "bj 100", "steal {bob}", "rob {bob}", "heist", "join"]) has(await say(cat, `.${c}`), /in jail for another \*1[45]m/);
+  has(await say(cat, ".bal"), /50,000/);
+  has(await say(cat, ".bail"), /paid \*₲5,000\* bail/);
+  has(await say(cat, ".bail"), /not in jail/);
+  has(await say(cat, ".work"), /earned/);
+  has(await say(bob, ".bail {dan}"), /get @\d+ out of jail/);
+  has(await say(dan, ".fish"), /found/);
+  assert.strictEqual((await acc(bob)).wallet, 45_000);
+  await patch(eve, (u) => { u.wallet = 100; });
+  has(await say(eve, ".bail"), /short/);
+  skip(15 * MIN);
+  has(await say(eve, ".fish"), /found/);
+  skip(DAY);
+  has(await say(eve, ".heist"), /BANK HEIST/);
+  await say(eve, ".heist cancel");
+  assert.deepStrictEqual(await db.raw().get(C.WORLD, "bankHeists"), {});
 });
 
 test("shared names: .flip still mirrors images, .join still takes invite links", async () => {
@@ -708,7 +796,8 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
     () => pick(["loan 5k", "repay all", "deposit all", "withdraw all", "daily", "weekly", "work", "work", `job ${1 + Math.floor(realRandom() * 15)}`, "fish", "hunt", "mine", "npc", "interest", "buydaily 1", "buydaily ring", "buyblack 1 2", "treasury buy 5k", "treasury redeem", "register", "buyprop shack", "sellprop 1", "insure 1"]),
     () => `${pick(["flip", "bj", "bj"])} ${pick(["10", "500", "5k", "all", "half"])}`, () => pick(["hit", "stand", "double"]), () => pick(["hit", "stand"]),
     () => `rob ${pick(["{ann}", "{bob}", "{cat}", "{dan}", "{eve}"])}`, () => "join", () => "join", () => pick(["rob go", "rob go", "rob leave", "rob cancel", "rob"]),
-    () => `buy ${pick(["sedan", "van", "ferrari", "scooter", "pistol", "rifle", "grenade 2", "villa", "yacht joint"])}`,
+    () => pick(["heist", "heist", "heist go", "heist leave", "heist cancel", "bail", "bail {bob}", "bail {eve}", "supplies"]),
+    () => `buy ${pick(["sedan", "van", "ferrari", "scooter", "pistol", "rifle", "grenade 2", "drill", "thermite 2", "blueprints", "villa", "yacht joint"])}`,
     () => (realRandom() < 0.1 ? pick(["retire confirm", "optout confirm"]) : "bal"),
   ];
 
@@ -724,6 +813,7 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
     (a, b, x) => [[a, `teamup create T${Math.floor(realRandom() * 999)}`], [a, `teamup invite {${x}}`], [b, "teamup accept"], [a, "teamup fund half"], [a, `teamup promote {${x}}`], [a, "teamup build clubhouse"], [a, `teamup kick {${x}}`]],
     (a, b, x) => [[a, `trade {${x}} 100 for 50`], [b, "trade accept"]],
     (a, b, x) => [[a, `rob {${x}}`], ...people.map((p) => [p, "join"]), pick([[a, "rob go"], [a, "items sell sedan"], [b, "optout confirm"], [a, "retire confirm"], [a, "bal"]])],
+    (a) => [[a, "heist"], ...people.map((p) => [p, "join"]), [a, "buy drill"], pick([[a, "heist go"], [a, "heist go"], [a, "optout confirm"], [a, "bal"]]), [a, "bail"]],
     (a) => [[a, "bj 500"], [a, pick(["hit", "double"])], [a, "hit"], [a, "stand"], [a, "flip half"]],
   ];
   async function story() {
@@ -738,7 +828,8 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
       u.inv.ring = 1; u.inv.dirt = 1; u.wallet += 80_000; u.bank += 10_000; u.created = 0; u.xp = Math.max(u.xp, 500);
       u.inv.sedan = 1;
       delete u.cd.robbed;
-      for (const k of ["rob", "robplan", "bj", "flip", "steal", "mug", "blackmail", ...Object.keys(u.cd).filter((k) => k.startsWith("crime:"))]) delete u.cd[k];
+      delete u.jail;
+      for (const k of ["rob", "robplan", "heist", "heistplan", "bj", "flip", "steal", "mug", "blackmail", ...Object.keys(u.cd).filter((k) => k.startsWith("crime:"))]) delete u.cd[k];
       delete u.effects.guard;
     });
     for (const [who, text] of pick(stories)(a, b, nameOf(b))) await step({ a, b }[who] || who, text);
