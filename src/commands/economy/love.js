@@ -69,6 +69,18 @@ const ACCEPT = {
     return `🍝 ${E.at(from)} and ${E.at(me)} had a lovely date! *+${gained}* love\n${social.loveBar(mine)}`;
   },
 
+  async makelove(E, from) {
+    const c = await social.couple(E);
+    if (!c || social.partnerId(c, E.me) !== from.id) fail("❌ Things have changed since that was asked.");
+    core.cooldown(c, "makelove", social.COUPLE_CD, "You two need to catch your breath");
+    const gained = social.addLove(E, c, core.rand(8, 12));
+    const line = core.pick([
+      "closed the door and turned off the lights", "put on some slow music and lit the candles",
+      "hung up the \"do not disturb\" sign", "turned their phones off for the night",
+    ]);
+    return `🌙 ${E.at(from)} and ${E.at(E.me)} ${line}… _The rest is private._ 😌\n*+${gained}* love\n${social.loveBar(c)}`;
+  },
+
   async engage(E, from) {
     const c = await sameCouple(E, from, "dating");
     setStage(E, c, "couple");
@@ -181,6 +193,34 @@ module.exports = [
         "shared the last slice of pizza", "made them a playlist", "gave the world's best hug",
       ]);
       return `💞 ${E.at(E.me)} ${line} for ${E.at(partner)}. *+${gained}* love\n${social.loveBar(c)}`;
+    },
+  }),
+
+  define({
+    name: "kiss",
+    desc: "Kiss your partner",
+    usage: ".kiss",
+    run: async (E) => {
+      const { c, partner } = await social.needCouple(E);
+      core.cooldown(E.me, "kiss", social.COUPLE_CD, "Save some for later");
+      const gained = social.addLove(E, c, core.rand(3, 6));
+      const [before, after] = core.pick([
+        ["kissed", "on the forehead"], ["stole a kiss from", "when nobody was looking"], ["kissed", "in the rain"],
+        ["gave", "a long goodbye kiss"], ["blew", "a kiss from across the room"], ["kissed", "like it was the end of the movie"],
+      ]);
+      return `💋 ${E.at(E.me)} ${before} ${E.at(partner)} ${after}. *+${gained}* love\n${social.loveBar(c)}`;
+    },
+  }),
+
+  define({
+    name: "makelove",
+    desc: "Ask your partner for a night in together",
+    usage: ".makelove",
+    run: async (E) => {
+      const { c, partner } = await social.needCouple(E);
+      const left = (c.cd.makelove || 0) + social.COUPLE_CD - E.now;
+      if (left > 0) fail(`⏳ You two need to catch your breath — try again in *${core.dur(left)}*.`);
+      return ask(E, partner, { type: "makelove" }, `🕯️ ${E.at(partner)}, ${E.at(E.me)} is dimming the lights and hoping for a night in with you…`);
     },
   }),
 

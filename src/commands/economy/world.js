@@ -32,7 +32,7 @@ const isMe = (E) => (r) => r.id === E.me?.id;
 const BOARDS = {
   async networth(E) {
     const { list, worth } = await allUsers(E);
-    return board("🏆 *Richest players*", list.map((u) => ({ id: u.id, name: u.username, value: worth(u) })), cash, isMe(E));
+    return board("🏆 *Richest players*\n_Net worth: money plus everything they own_", list.map((u) => ({ id: u.id, name: u.username, value: worth(u) })), cash, isMe(E));
   },
   async group(E) {
     if (!E.ctx.isGroup) fail("❌ That one only works inside a group.");
@@ -237,11 +237,13 @@ module.exports = [
     run: async (E) => {
       const u = (await core.target(E))?.user || E.me;
       const c = await social.couple(E, u);
+      const worth = world.netWorth(u, await world.state(E.tx), c, E.now).total;
       return (
         `💰 *${u.username}*\n\n👛 Wallet : *${money(u.wallet)}*\n🏦 Bank   : *${money(u.bank)}*` +
         (social.jointOpen(c) ? `\n💞 Joint  : ${money(c.joint)}` : "") +
         (u.loan ? `\n📄 Loan   : −${money(u.loan.owed)}` : "") +
-        `\n\nTotal: *${money(u.wallet + u.bank)}*`
+        `\n\nTotal: *${money(u.wallet + u.bank)}*` +
+        `\n💎 Net worth: ${worth < 0 ? "−" : ""}${money(Math.abs(worth))} _(with everything ${u.id === E.me.id ? "you" : "they"} own — ${E.p}networth)_`
       );
     },
   }),

@@ -15,7 +15,7 @@ const GUIDE = [
   ["Business", ".business kinds|create|info|fund|collect|upgrade|hire|fire|payroll|statement|close"],
   ["Property", ".properties .buyprop .sellprop .insure"],
   ["Invest", ".stocks .buystock .sellstock .portfolio .treasury"],
-  ["Love", ".date .accept .love .gift .trip .engage .propose .marry .relationship .divorce"],
+  ["Love", ".date .accept .love .kiss .makelove .gift .trip .engage .propose .marry .relationship .divorce"],
   ["Joint", ".jointdeposit .jointwithdraw .jointbalance .jointpay .jointsettings .jointassets .approve .deny"],
   ["Family", ".family .havechild .adopt .beneficiary .retire .legacy"],
   ["Team", ".teamup (create|invite|accept|fund|balance|withdraw|projects|project|build|assets|promote|settings|leave|top)"],

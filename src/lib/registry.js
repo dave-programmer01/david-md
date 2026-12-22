@@ -62,7 +62,7 @@ const MENU_ORDER = [
   "dailyshop", "buydaily", "cars", "weapons", "supplies", "blackmarket", "buyblack", "items", "auction", "bid", "auctions", "trade",
   "business", "properties", "buyprop", "sellprop", "insure",
   "stocks", "buystock", "sellstock", "portfolio", "treasury",
-  "date", "accept", "love", "gift", "trip", "engage", "propose", "marry", "relationship", "divorce",
+  "date", "accept", "love", "kiss", "makelove", "gift", "trip", "engage", "propose", "marry", "relationship", "divorce",
   "jointdeposit", "jointwithdraw", "jointbalance", "jointpay", "jointsettings", "jointassets", "approve", "deny",
   "family", "havechild", "adopt", "beneficiary", "retire", "legacy", "teamup",
   "steal", "mug", "blackmail", "confirm", "rob", "heist", "join", "bail", "court", "verdict", "wanted", "crimeprofile", "crimehistory",

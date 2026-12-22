@@ -4,18 +4,18 @@ const registry = require("../../lib/registry");
 
 const { parseAmount, fail, money } = core;
 
-// Bets are play money, and neither side has an edge on a coin flip. The limit
-// keeps one lucky night from settling the leaderboard for good.
+// Bets are play money, and neither side has an edge on a coin flip, which is
+// limited only by what's in your wallet. Blackjack has a table limit.
 const MIN_BET = 10;
-const MAX_BET = 250_000;
+const TABLE_LIMIT = 250_000;
 const PAUSE = 5_000; // between bets, so nobody floods the group
 
-/** The stake someone typed. "all" and "half" stop at the house limit. */
-function betFrom(E, token, usage) {
+/** The stake someone typed. "all" and "half" stop at the limit, if there is one. */
+function betFrom(E, token, usage, limit = Infinity) {
   const { me } = E;
   const typed = parseAmount(token);
-  if (Number.isFinite(typed) && typed > MAX_BET) fail(`🎩 The house limit is *${money(MAX_BET)}* a bet.`);
-  const bet = Math.min(MAX_BET, core.needAmount(token, me.wallet, usage, "bet"));
+  if (Number.isFinite(typed) && typed > limit) fail(`🎩 The table limit is *${money(limit)}* a hand.`);
+  const bet = Math.min(limit, core.needAmount(token, me.wallet, usage, "bet"));
   if (bet < MIN_BET) fail(`🎩 The smallest bet is *${money(MIN_BET)}*.`);
   return bet;
 }
@@ -167,10 +167,10 @@ module.exports = [
         return (
           `🃏 *Blackjack*\n\n*${E.p}bj <amount>* — bet and get two cards\n*${E.p}hit* — take another\n*${E.p}stand* — stop there\n` +
           `*${E.p}double* — double your bet for exactly one more\n\n` +
-          `Closest to 21 wins, over 21 loses. The dealer stops at 17.\n_A win doubles your bet; blackjack pays 3 to 2. Limit ${money(MAX_BET)}._`
+          `Closest to 21 wins, over 21 loses. The dealer stops at 17.\n_A win doubles your bet; blackjack pays 3 to 2. Limit ${money(TABLE_LIMIT)}._`
         );
       }
-      const bet = betFrom(E, move, `${E.p}bj 500`);
+      const bet = betFrom(E, move, `${E.p}bj 500`, TABLE_LIMIT);
       core.cooldown(me, "bj", PAUSE, "The dealer is shuffling");
       core.take(me, bet, "Blackjack bet", { spent: false });
       const hand = { bet, cards: [], dealer: [] };

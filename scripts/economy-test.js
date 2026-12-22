@@ -379,6 +379,20 @@ test("love: the whole ladder, then a child", async () => {
   has(await say(ann, ".love"), /love\n/);
   has(await say(ann, ".date"), /asking you on a date/);
   has(await say(bob, ".accept"), /lovely date/);
+  has(await say(cat, ".kiss"), /You're single/);
+  has(await say(cat, ".makelove"), /You're single/);
+  has(await say(ann, ".kiss"), /💋.*love\n/);
+  has(await say(ann, ".kiss"), /Save some for later.*(5m|4m 5\ds)/s);
+  has(await say(bob, ".kiss"), /💋/);
+  const before = (await couple(ann)).love;
+  has(await say(ann, ".makelove"), /dimming the lights.*\.accept.*\.deny/s);
+  assert.strictEqual((await couple(ann)).love, before); // nothing happens without a yes
+  has(await say(bob, ".deny"), /./);
+  has(await say(bob, ".accept"), /Nobody has asked/);
+  await say(ann, ".makelove");
+  has(await say(bob, ".accept"), /The rest is private/);
+  assert.ok((await couple(ann)).love > before);
+  has(await say(bob, ".makelove"), /catch your breath.*(5m|4m 5\ds)/s);
   const c = structuredClone(await couple(ann));
   c.love = 90;
   await db.raw().set(C.COUPLES, c.id, c);
@@ -495,10 +509,12 @@ test("coin flip: double or nothing, within limits", async () => {
   has(await say(eve, ".flip 5"), /smallest bet/);
   has(await say(eve, ".flip"), /How much/);
   has(await say(eve, ".flip -5"), /How much/);
-  await patch(eve, (u) => { u.wallet = 1_000_000; });
-  has(await say(eve, ".flip 300k"), /house limit/);
-  has(await withDice(0.9, () => say(eve, ".flip all")), /lost \*₲250,000/);
-  assert.strictEqual((await acc(eve)).wallet, 750_000);
+  // No cap: the whole wallet can ride on one flip.
+  await patch(eve, (u) => { u.wallet = 1_000_000_000; });
+  has(await withDice(0.1, () => say(eve, ".flip 300m")), /doubled it: \*\+₲300,000,000/);
+  skip(6000);
+  has(await withDice(0.9, () => say(eve, ".flip all")), /lost \*₲1,300,000,000/);
+  assert.strictEqual((await acc(eve)).wallet, 0);
 });
 
 test("blackjack: every way a hand can end", async () => {
@@ -528,6 +544,9 @@ test("blackjack: every way a hand can end", async () => {
   has(await say(eve, ".double"), /₲50.*short/s);
   await patch(eve, (u) => { delete u.bj; u.wallet = 1000; });
   has(await say(eve, ".hit"), /not in a hand/);
+  await patch(eve, (u) => { u.wallet = 1_000_000; });
+  has(await say(eve, ".bj 300k"), /table limit is \*₲250,000/);
+  await patch(eve, (u) => { u.wallet = 1000; });
 
   // Dealt from the deck: A, 2, 3, 4 with the dice at zero.
   has(await withDice(0, () => say(eve, ".bj 100")), /Dealer: 2♠  🂠\nYou: A♠  3♠  → \*14\*/);
@@ -746,6 +765,13 @@ test("shared names: .flip still mirrors images, .join still takes invite links",
   assert.strictEqual(code, "ABCDEFGHIJKLMNOP");
 });
 
+test("the leaderboard, .bal and .networth agree with each other", async () => {
+  await patch(cat, (u) => { Object.assign(u, { wallet: 194_736, bank: 0, inv: { ferrari: 1 }, props: [], stocks: {}, bonds: [], loan: null, interest: 0 }); });
+  has(await say(cat, ".bal"), /Total: \*₲194,736\*\n💎 Net worth: ₲434,736/); // a Ferrari counts for 40%
+  has(await say(cat, ".networth"), /Items\s*: ₲240,000.*Total: ₲434,736/s);
+  has(await say(cat, ".top"), /Net worth: money plus everything they own.*cat\* — ₲434,736/s);
+});
+
 test("world commands and every leaderboard", async () => {
   for (const c of ["networth", "economyweather", "news", "npc", "vibe", "p", "bal {bob}", "wanted", "crimehistory", "legacy", "relationship", "economy", "search bo"]) {
     const out = await say(ann, `.${c}`);
@@ -808,7 +834,7 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
   // Mostly plausible commands, so the fuzz gets deep instead of bouncing off usage text.
   const recipes = [
     () => `date ${pick(["{ann}", "{bob}", "{cat}", "{dan}", "{eve}"])}`, () => "accept", () => "accept", () => "accept", () => "confirm", () => "confirm",
-    () => pick(["engage", "propose", "marry", "havechild", "adopt", "love", "approve", "deny", "jointwithdraw 9k", "jointdeposit half", "buyprop shack joint", "sellprop joint 1", "divorce confirm"]),
+    () => pick(["engage", "propose", "marry", "havechild", "adopt", "love", "kiss", "makelove", "approve", "deny", "jointwithdraw 9k", "jointdeposit half", "buyprop shack joint", "sellprop joint 1", "divorce confirm"]),
     () => `${pick(["steal", "mug", "blackmail", "court", "give", "jointpay"])} ${pick(["{ann}", "{bob}", "{cat}", "{dan}", "{eve}"])} ${pick(["100", "5k", "all"])}`,
     () => `verdict ${pick(["guilty", "innocent"])}`, () => `business ${pick(["create cafe Beans", "create lemonade Z", "hire", "hire {bob}", "hire {cat}", "fund half", "payroll", "upgrade", "collect", "fire 1", "close confirm", "quit"])}`,
     () => `teamup ${pick(["create Alpha", "create Beta", "invite {ann}", "invite {bob}", "invite {eve}", "accept", "fund half", "build clubhouse", "withdraw 5k", "promote {bob}", "promote {bob} leader", "kick {eve}", "leave", "leave confirm", "settings open on", "accept Alpha"])}`,
@@ -827,7 +853,7 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
   // whole sequences between random pairs are mixed in. Steps are free to fail.
   const nameOf = (p) => ["ann", "bob", "cat", "dan", "eve"][people.indexOf(p)];
   const stories = [
-    (a, b, x) => [[a, `date {${x}}`], [b, "accept"], [a, "engage"], [b, "accept"]],
+    (a, b, x) => [[a, `date {${x}}`], [b, "accept"], [a, "makelove"], [b, "accept"], [a, "engage"], [b, "accept"]],
     () => [["a", "propose"], ["b", "accept"], ["a", "marry"], ["b", "accept"], ["a", "buyprop shack"], ["a", "havechild"], ["b", "accept"]],
     () => [["a", "jointdeposit half"], ["a", "jointwithdraw 9k"], ["b", "approve"], ["b", "buyprop shack joint"], ["a", "approve"], ["a", "jointsettings limit 9k"], ["b", pick(["approve", "deny"])], ["a", "sellprop joint 1"], ["b", "approve"]],
     (a, b, x) => [[a, `${pick(["steal", "mug", "blackmail"])} {${x}}`], [a, "confirm"], [b, `court {${nameOf(a)}}`], [pick(people), "verdict guilty"], [pick(people), "verdict innocent"]],

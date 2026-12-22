@@ -1,6 +1,6 @@
 # David-MD
 
-A multi-purpose WhatsApp bot with **267 commands** — stickers, group moderation,
+A multi-purpose WhatsApp bot with **269 commands** — stickers, group moderation,
 downloads, media editing, a full community economy game and more. Deploy your own copy in a couple of minutes.
 
 ---
@@ -264,7 +264,7 @@ command works without one.
 ## Development
 
 ```bash
-npm run check     # loads all 267 commands, validates the registry, renders the menu
+npm run check     # loads all 269 commands, validates the registry, renders the menu
 npm run test:economy   # plays through the whole economy, then fuzzes it
 ```
 
