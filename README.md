@@ -97,8 +97,14 @@ docker compose down         # stop
    `PREFIX`, `MODE`.
 4. **Add a volume** — this one matters. **Settings → Volumes → Add**, mount
    path `/app/session`. Without it, every redeploy throws away the signal keys
-   the bot has accumulated and group messages start failing to decrypt. Add a
-   second volume at `/app/data` to keep your settings across deploys.
+   the bot has accumulated and group messages start failing to decrypt.
+5. **Add Redis** — this keeps your settings and everyone's economy balances.
+   In the project: **New → Database → Redis**. Then in the bot's service:
+   **Variables →** add `REDIS_URL` with the value `${{Redis.REDIS_URL}}`.
+   (Railway allows one volume per service, and the session is using it.)
+
+The startup log should say `Redis connected`. If it says `Redis unavailable`,
+the bot still runs, but nothing is being kept — check the variable.
 
 `railway.json` already selects the Dockerfile builder and sets the restart
 policy, so `.restart` and `.update` bring the bot back up.
@@ -194,8 +200,8 @@ player juries. Balances follow each player across every group the bot is in.
 Rename it with `ECONOMY_NAME` in `config.js`.
 
 Balances live in `data/`, next to your settings. On a host that wipes its disk
-(Heroku, or Railway without a volume) set up the database or volume described
-above first, or everyone's progress is lost on the next restart.
+(Heroku, Railway) set up the database described above first, or everyone's
+progress is lost on the next restart.
 
 ---
 
@@ -242,7 +248,8 @@ Instagram cookies from a logged-in browser (a "cookies.txt" extension does it),
 upload the file, and point `IG_COOKIES` at its path. That also enables stories.
 The same caveat as YouTube applies: use a spare account, not your main one.
 
-**Settings keep resetting** — you're on Heroku without the Postgres add-on.
+**Settings or balances keep resetting** — your host wipes its disk and there's no
+database. Add Redis on Railway, or the Postgres add-on on Heroku.
 
 **`.ai` says it needs a key** — put an Anthropic key in `config.js`. Every other
 command works without one.

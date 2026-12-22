@@ -81,11 +81,16 @@ const ANTHROPIC_API_KEY = "";
 // Leave empty and your settings are saved to files in the data/ folder.
 // That is what you want on a VPS, a panel, or Docker.
 //
-// ONLY fill this in if you deploy on HEROKU, because Heroku deletes all
-// files every day — without a database your settings would reset daily.
-// Paste a Postgres URL (postgres://user:pass@host:5432/dbname).
+// ONLY fill one of these in if your host deletes files on restart (Heroku,
+// Railway) — without a database, settings and economy balances would reset.
+// Both contain a password: on a host with a Variables page, set them there
+// under the same name instead of here. If both are set, Redis is used.
 
+// Postgres:  postgres://user:pass@host:5432/dbname
 const DATABASE_URL = "";
+
+// Redis:  redis://default:pass@host:6379
+const REDIS_URL = "";
 
 // ═══════════════════════════════════════════════════════════════════════
 //   Nothing below this line needs to be changed.
@@ -106,4 +111,5 @@ module.exports = {
   STICKER_AUTHOR,
   ANTHROPIC_API_KEY,
   DATABASE_URL,
+  REDIS_URL,
 };

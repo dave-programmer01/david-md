@@ -13,6 +13,7 @@ const S = require("../settings");
 class PostgresStore {
   constructor(url = S.DATABASE_URL) {
     this.url = url;
+    this.label = "Postgres";
     this.cache = new Map();
   }
 

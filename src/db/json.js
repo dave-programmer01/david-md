@@ -12,6 +12,7 @@ const S = require("../settings");
 class JsonStore {
   constructor(dir = S.DATA_DIR) {
     this.dir = dir;
+    this.label = "Files (data/)";
     this.cache = new Map();
     this.timers = new Map();
     fs.mkdirSync(this.dir, { recursive: true });

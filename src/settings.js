@@ -47,6 +47,7 @@ const settings = {
 
   ANTHROPIC_API_KEY: String(pick("ANTHROPIC_API_KEY", "")).trim(),
   DATABASE_URL: String(pick("DATABASE_URL", "")).trim(),
+  REDIS_URL: String(pick("REDIS_URL", "")).trim(),
 
   HEROKU_API_KEY: String(pick("HEROKU_API_KEY", "")).trim(),
   HEROKU_APP_NAME: String(pick("HEROKU_APP_NAME", "")).trim(),

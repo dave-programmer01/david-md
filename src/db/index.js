@@ -1,6 +1,7 @@
 const S = require("../settings");
 const JsonStore = require("./json");
 const PostgresStore = require("./postgres");
+const RedisStore = require("./redis");
 
 // Collections
 const GLOBAL = "settings";   // bot-wide: prefix, mode, owner, alive, sticker meta
@@ -17,15 +18,20 @@ const NOTES = "notes";       // misc scratch (chatbot toggles, automute times…
 let store = null;
 
 async function init() {
-  store = S.DATABASE_URL ? new PostgresStore(S.DATABASE_URL) : new JsonStore(S.DATA_DIR);
+  const remote = S.REDIS_URL ? new RedisStore(S.REDIS_URL) : S.DATABASE_URL ? new PostgresStore(S.DATABASE_URL) : null;
+  store = remote || new JsonStore(S.DATA_DIR);
   try {
     await store.init();
   } catch (err) {
-    if (S.DATABASE_URL) {
-      // A bad DATABASE_URL should degrade, not kill the bot. Settings will
+    if (remote) {
+      // A bad database URL should degrade, not kill the bot. Settings will
       // reset on restart, which is survivable; being offline is not.
-      console.error(`⚠️  Postgres unavailable (${err.message}) — falling back to files in data/.`);
+      console.error(
+        `⚠️  ${remote.label} unavailable (${err.message}) — falling back to files in data/.\n` +
+          `   Nothing saved from now on will be in ${remote.label}. Fix the URL, then restart.`
+      );
       store = new JsonStore(S.DATA_DIR);
+      store.label = `Files (data/) — ${remote.label} was unreachable at startup`;
       await store.init();
     } else {
       throw err;

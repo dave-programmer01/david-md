@@ -6,9 +6,12 @@
  * throwaway data folder, with a clock the test can move. After the scripted
  * scenarios, a fuzz run throws random commands at it and checks
  * that the books still add up.
+ *
+ * To run it on Redis instead of files, point TEST_REDIS_URL at an EMPTY server.
  */
 process.env.SESSION_ID = process.env.SESSION_ID || "test-only";
 delete process.env.DATABASE_URL;
+delete process.env.REDIS_URL; // never the real one
 
 const fs = require("fs");
 const os = require("os");
@@ -18,6 +21,7 @@ const assert = require("assert");
 const S = require("../src/settings");
 S.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "eco-test-"));
 S.DATABASE_URL = "";
+S.REDIS_URL = process.env.TEST_REDIS_URL || "";
 
 const db = require("../src/db");
 const store = require("../src/store");
@@ -529,6 +533,13 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
 (async () => {
   registry.load();
   await db.init();
+  if (S.REDIS_URL) {
+    assert.strictEqual(db.raw().label, "Redis", "TEST_REDIS_URL is unreachable");
+    if (db.raw().cache.size) {
+      log("❌ That Redis already holds a bot's data. Use an empty one.");
+      process.exit(1);
+    }
+  }
   await db.set("mode", "public");
   await db.set("ownerNumber", "15550000000");
   store.botStartTimestamp = Date.now();
@@ -541,6 +552,13 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
   const realError = console.error;
   console.log = () => {};
   console.error = (...a) => errors.push(a);
+  if (S.REDIS_URL) test("everything in memory was saved to Redis", async () => {
+    const before = structuredClone(Object.fromEntries(db.raw().cache));
+    await db.raw().close();
+    await db.init();
+    const saved = Object.fromEntries(db.raw().cache);
+    for (const [name, data] of Object.entries(before)) assert.deepStrictEqual(saved[name] || {}, JSON.parse(JSON.stringify(data)), name);
+  });
   for (const [name, fn] of tests) {
     errors.length = 0;
     try {

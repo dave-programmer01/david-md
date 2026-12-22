@@ -16,7 +16,7 @@ module.exports = [
       const keys = [
         "SESSION_ID", "OWNER_NUMBER", "OWNER_NAME", "BOT_NAME", "PREFIX", "MODE",
         "REJECT_CALLS", "ALWAYS_ONLINE", "AUTO_REACT",
-        "STICKER_PACK", "STICKER_AUTHOR", "ANTHROPIC_API_KEY", "DATABASE_URL",
+        "STICKER_PACK", "STICKER_AUTHOR", "ANTHROPIC_API_KEY", "DATABASE_URL", "REDIS_URL",
       ];
 
       const lines = keys.map((key) => {
@@ -66,7 +66,7 @@ module.exports = [
         `┃◬│ Alive media     : ${all.aliveMedia ? "set" : "none"}`,
         `┃◬│`,
         `┃◬│ Commands loaded : ${registry.size}`,
-        `┃◬│ Storage         : ${S.DATABASE_URL ? "Postgres" : "Files (data/)"}`,
+        `┃◬│ Storage         : ${db.raw().label}`,
       ];
 
       if (ctx.isGroup) {
