@@ -1,6 +1,6 @@
 # David-MD
 
-A multi-purpose WhatsApp bot with **254 commands** — stickers, group moderation,
+A multi-purpose WhatsApp bot with **263 commands** — stickers, group moderation,
 downloads, media editing, a full community economy game and more. Deploy your own copy in a couple of minutes.
 
 ---
@@ -187,13 +187,16 @@ Make the bot an **admin** and it can moderate:
 ### Community economy
 
 A multiplayer game for your groups: jobs, banking, a stock market, businesses,
-property, auctions, relationships, families, teams, and (pretend) crime with
-player juries. Balances follow each player across every group the bot is in.
+property, auctions, blackjack, relationships, families, teams, and (pretend)
+crime with getaway cars and player juries. Balances follow each player across every group the bot is in.
 
 ```
 .mode public          let everyone play — the bot is owner-only by default
 .economy              every economy command, by section
 .register <username>  how each player joins
+.bj 500               blackjack, then .hit, .stand or .double
+.flip 500             double or nothing
+.rob @user            plan a heist; others .join while your car has seats
 .ecoadmin stats       owner tools: stats, give, take, level, reset
 ```
 
@@ -259,7 +262,7 @@ command works without one.
 ## Development
 
 ```bash
-npm run check     # loads all 254 commands, validates the registry, renders the menu
+npm run check     # loads all 263 commands, validates the registry, renders the menu
 npm run test:economy   # plays through the whole economy, then fuzzes it
 ```
 

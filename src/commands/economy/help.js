@@ -10,7 +10,8 @@ const { C, fail, money } = core;
 const GUIDE = [
   ["Earn", ".daily .weekly .work .beg .fish .hunt .mine .quests"],
   ["Bank", ".bank .deposit .withdraw (.personaldeposit/.personalwithdraw) .give @user <amt> (2% fee) .loan .repay .credit .statement .interest"],
-  ["Shop", ".dailyshop .buydaily .blackmarket .buyblack .items .auction .bid .auctions .trade @user"],
+  ["Games", ".bj <amt> then .hit .stand .double · .flip <amt> (double or nothing)"],
+  ["Shop", ".dailyshop .buydaily .cars .weapons .blackmarket .buyblack .items .auction .bid .auctions .trade @user"],
   ["Business", ".business kinds|create|info|fund|collect|upgrade|hire|fire|payroll|statement|close"],
   ["Property", ".properties .buyprop .sellprop .insure"],
   ["Invest", ".stocks .buystock .sellstock .portfolio .treasury"],
@@ -18,7 +19,7 @@ const GUIDE = [
   ["Joint", ".jointdeposit .jointwithdraw .jointbalance .jointpay .jointsettings .jointassets .approve .deny"],
   ["Family", ".family .havechild .adopt .beneficiary .retire .legacy"],
   ["Team", ".teamup (create|invite|accept|fund|balance|withdraw|projects|project|build|assets|promote|settings|leave|top)"],
-  ["Crime (game only)", ".steal .mug .blackmail then .confirm · .court .verdict · .wanted .crimeprofile .crimehistory"],
+  ["Crime (game only)", ".steal .mug .blackmail then .confirm · .rob @user [car] then others .join · .court .verdict · .wanted .crimeprofile .crimehistory"],
   ["World", ".top [group|weekly|bank|level|business|couples|teams|families] .networth .economyweather .news .npc .vibe .p (your card) .bal (your money) .certificate"],
   ["Account", ".register <username> .search @username .edprofile .username .optout"],
 ];

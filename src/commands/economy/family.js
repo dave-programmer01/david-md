@@ -112,6 +112,7 @@ module.exports = [
       if (lvl < RETIRE_LEVEL && worth < RETIRE_WORTH) {
         fail(`👴 You can retire at *level ${RETIRE_LEVEL}* or a net worth of *${money(RETIRE_WORTH)}*.\nYou're at level ${lvl} with ${money(worth)}.`);
       }
+      if (me.bj) fail(`🃏 Finish your blackjack hand first: *${E.p}hit* or *${E.p}stand*.`);
       const wait = (me.cd.retire || 0) + 14 * DAY - E.now;
       if (wait > 0) fail(`⏳ You only just took over. You can retire again in *${core.dur(wait)}*.`);
 

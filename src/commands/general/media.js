@@ -54,10 +54,11 @@ module.exports = [
   }),
 
   mediaCommand({
-    name: "flip",
+    // `.flip` on an image still lands here — see commands/economy/casino.js.
+    name: "mirror",
     category: CATEGORY,
-    desc: "Mirror an image",
-    usage: ".flip h  (horizontal) or .flip v (vertical)",
+    desc: "Mirror (flip) an image",
+    usage: ".mirror h  (horizontal) or .mirror v (vertical)",
     accepts: "an image",
     handler: async (ctx, buffer) => {
       const direction = ctx.args[0]?.toLowerCase().startsWith("v") ? "v" : "h";

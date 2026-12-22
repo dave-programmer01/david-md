@@ -1,5 +1,6 @@
 const store = require("../store");
 const core = require("./core");
+const heist = require("./heist");
 const {
   MIN, HOUR, DAY, ITEMS, SHOP_POOL, BLACK_POOL, PROPERTIES, BUSINESSES, STOCKS, PROJECTS, WEATHERS,
 } = require("./data");
@@ -45,6 +46,12 @@ function dailyShop(now = Date.now()) {
 
 const blackMarket = (now = Date.now()) =>
   rotation(BLACK_POOL, 3, `black:${slot(now, BLACK_MS)}`, [0.9, 1.4], weatherAt(now).prices);
+
+/** Cars and weapons don't rotate: nobody should wait a week for the one they saved up for. */
+const alwaysStocked = (now = Date.now(), kinds = ["vehicle", "weapon"]) =>
+  Object.keys(ITEMS)
+    .filter((id) => kinds.includes(ITEMS[id].kind))
+    .map((id) => ({ id, price: Math.round((ITEMS[id].price * weatherAt(now).prices) / 10) * 10 }));
 
 // ── Property ─────────────────────────────────────────────────────────────
 /** Price multiplier for a property type: a slow wave plus the weather. */
@@ -306,6 +313,7 @@ async function tick(tx, now = Date.now()) {
 
   await settleAuctions(tx, now);
   await closeTrials(tx, now);
+  await heist.settle(tx, now);
 }
 
 async function runTick() {
@@ -358,27 +366,38 @@ async function accrueInterest(tx, u, now) {
   u.interestAt = now;
 }
 
-// Auctions and trials have deadlines, and people expect them to end on time
-// even if nobody happens to type a command.
+async function tickNow() {
+  if (!store.isConnected) return;
+  try {
+    const tx = await core.exclusive(runTick);
+    await core.runAfters(tx);
+  } catch (err) {
+    console.error("Economy tick failed:", err.message);
+  }
+}
+
+// Auctions, trials and heists have deadlines, and people expect them to end on
+// time even if nobody happens to type a command.
 let timer = null;
 function start() {
   if (timer) return;
-  timer = setInterval(async () => {
-    if (!store.isConnected) return;
-    try {
-      const tx = await core.exclusive(runTick);
-      await core.runAfters(tx);
-    } catch (err) {
-      console.error("Economy tick failed:", err.message);
-    }
-  }, MIN);
+  timer = setInterval(tickNow, MIN);
   if (timer.unref) timer.unref();
+}
+
+/**
+ * Tick at a particular moment, for deadlines a whole group is waiting on. Only
+ * for punctuality: if the bot restarts first, the minute timer picks it up.
+ */
+function wakeIn(ms) {
+  const t = setTimeout(tickNow, ms);
+  if (t.unref) t.unref();
 }
 
 module.exports = {
   WEATHER_MS, BLACK_MS, STOCK_MS, AUCTION_FEE, slot, untilNext,
-  weatherAt, forecast, dailyShop, blackMarket,
+  weatherAt, forecast, dailyShop, blackMarket, alwaysStocked,
   listPrice, propertyValue, rentPerDay, collectRent, applyStorms,
   teamPerks, teamValue, bizState, wageOwed, netWorth,
-  state, nextId, closeTrial, tick, runTick, maintain, bankRate, start,
+  state, nextId, closeTrial, tick, runTick, maintain, bankRate, start, wakeIn,
 };

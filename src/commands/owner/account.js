@@ -70,15 +70,16 @@ module.exports = [
   },
 
   {
-    name: "join",
+    // `.join <invite link>` still lands here — see commands/economy/heist.js.
+    name: "joingroup",
     category: CATEGORY,
     desc: "Join a group from its invite link",
-    usage: ".join https://chat.whatsapp.com/XXXX",
+    usage: ".joingroup https://chat.whatsapp.com/XXXX",
     permission: "owner",
     execute: async (ctx) => {
       const match = ctx.text.match(/chat\.whatsapp\.com\/([A-Za-z0-9]{10,})/);
       if (!match) {
-        return ctx.reply(`*Usage:* ${ctx.prefix}join https://chat.whatsapp.com/XXXXXXXX`);
+        return ctx.reply(`*Usage:* ${ctx.prefix}joingroup https://chat.whatsapp.com/XXXXXXXX`);
       }
       try {
         const groupId = await ctx.sock.groupAcceptInvite(match[1]);

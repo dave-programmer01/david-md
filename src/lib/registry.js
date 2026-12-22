@@ -20,11 +20,11 @@ const PERMISSIONS = new Set(["public", "group", "admin", "botAdmin", "owner", "s
 const MENU_ORDER = [
   // General
   "setvar", "getvar", "delvar", "setenv", "delsudo", "afk", "autodl", "chatbot",
-  "autoai", "ai", "info", "list", "alive", "setalive", "games", "wcg", "gif", "rotate", "flip",
+  "autoai", "ai", "info", "list", "alive", "setalive", "games", "wcg", "gif", "rotate", "mirror",
   "mention", "reload", "reboot", "delete",
   // Owner
   "allvar", "settings", "setsudo", "getsudo", "callreject", "install", "plugin",
-  "remove", "pupdate", "ban", "unban", "banlist", "block", "join", "unblock",
+  "remove", "pupdate", "ban", "unban", "banlist", "block", "joingroup", "unblock",
   "pp", "gpp", "update",
   // Settings
   "setprefix", "platform", "language", "mode", "antidelete", "setinfo", "setname",
@@ -57,14 +57,15 @@ const MENU_ORDER = [
   "react", "edit", "send", "forward",
   // Economy
   "economy", "register", "daily", "weekly", "work", "beg", "fish", "hunt", "mine", "quests",
+  "blackjack", "hit", "stand", "double", "flip",
   "bank", "deposit", "withdraw", "give", "loan", "repay", "credit", "statement", "interest",
-  "dailyshop", "buydaily", "blackmarket", "buyblack", "items", "auction", "bid", "auctions", "trade",
+  "dailyshop", "buydaily", "cars", "weapons", "blackmarket", "buyblack", "items", "auction", "bid", "auctions", "trade",
   "business", "properties", "buyprop", "sellprop", "insure",
   "stocks", "buystock", "sellstock", "portfolio", "treasury",
   "date", "accept", "love", "gift", "trip", "engage", "propose", "marry", "relationship", "divorce",
   "jointdeposit", "jointwithdraw", "jointbalance", "jointpay", "jointsettings", "jointassets", "approve", "deny",
   "family", "havechild", "adopt", "beneficiary", "retire", "legacy", "teamup",
-  "steal", "mug", "blackmail", "confirm", "court", "verdict", "wanted", "crimeprofile", "crimehistory",
+  "steal", "mug", "blackmail", "confirm", "rob", "join", "court", "verdict", "wanted", "crimeprofile", "crimehistory",
   "top", "networth", "economyweather", "news", "npc", "vibe", "p", "bal", "certificate",
   "search", "edprofile", "username", "optout", "ecoadmin",
 ];

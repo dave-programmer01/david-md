@@ -10,7 +10,7 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-// kind: tool | consumable | gift | ring | collectible | black
+// kind: tool | consumable | gift | ring | collectible | black | vehicle | weapon
 const ITEMS = {
   // Tools — owning one is enough, they never wear out.
   rod: { name: "Fishing Rod", emoji: "🎣", price: 2500, kind: "tool", desc: "+50% from .fish and better rare catches" },
@@ -48,7 +48,30 @@ const ITEMS = {
   fakeid: { name: "Fake ID", emoji: "🪪", price: 5000, kind: "black", desc: "Use it to drop your wanted level by 2 stars" },
   lawyer: { name: "Lawyer's Card", emoji: "⚖️", price: 7000, kind: "black", desc: "Swings your next court case your way (automatic)" },
   burner: { name: "Burner Phone", emoji: "📱", price: 2500, kind: "black", desc: "Halves the heat from your next crime (automatic)" },
+
+  // Vehicles — always in stock. `seats` is how many people fit in a .rob crew,
+  // driver included; `speed` is added to the chance of getting away with it.
+  scooter: { name: "Scooter", emoji: "🛵", price: 6000, kind: "vehicle", seats: 2, speed: 0.02 },
+  sedan: { name: "Family Sedan", emoji: "🚗", price: 40000, kind: "vehicle", seats: 4, speed: 0.03 },
+  van: { name: "Getaway Van", emoji: "🚐", price: 110000, kind: "vehicle", seats: 7, speed: 0 },
+  suv: { name: "Armoured SUV", emoji: "🚙", price: 250000, kind: "vehicle", seats: 6, speed: 0.08 },
+  ferrari: { name: "Ferrari", emoji: "🏎️", price: 600000, kind: "vehicle", seats: 2, speed: 0.18 },
+  lambo: { name: "Lamborghini", emoji: "🏎️", price: 900000, kind: "vehicle", seats: 2, speed: 0.22 },
+  bugatti: { name: "Bugatti", emoji: "🏎️", price: 3000000, kind: "vehicle", seats: 2, speed: 0.28 },
+
+  // Weapons — always in stock. `power` is added to a crew's chance in a .rob,
+  // and anything that isn't used up also protects its owner from one.
+  pistol: { name: "Pistol", emoji: "🔫", price: 8000, kind: "weapon", power: 0.03 },
+  shotgun: { name: "Shotgun", emoji: "💥", price: 25000, kind: "weapon", power: 0.05 },
+  rifle: { name: "Rifle", emoji: "🎯", price: 60000, kind: "weapon", power: 0.08 },
+  grenade: { name: "Grenade", emoji: "💣", price: 15000, kind: "weapon", power: 0.12, once: true },
 };
+
+const points = (n) => `${Math.round(n * 100)}%`;
+for (const item of Object.values(ITEMS)) {
+  if (item.kind === "vehicle") item.desc = `Seats ${item.seats} in a .rob${item.speed ? `, +${points(item.speed)} success` : ""}`;
+  if (item.kind === "weapon") item.desc = `+${points(item.power)} success in a .rob${item.once ? " (used up)" : `, and −${points(item.power)} for anyone robbing you`}`;
+}
 
 const SHOP_POOL = ["rod", "bow", "pickaxe", "laptop", "coffee", "energy", "clover", "padlock", "bodyguard", "rose", "chocolate", "teddy", "perfume", "necklace"];
 const BLACK_POOL = ["lockpick", "mask", "dirt", "fakeid", "lawyer", "burner"];
@@ -59,7 +82,10 @@ const PROPERTIES = {
   apartment: { name: "City Apartment", emoji: "🏢", price: 45000, rent: 700 },
   house: { name: "Family House", emoji: "🏡", price: 120000, rent: 1800 },
   villa: { name: "Hillside Villa", emoji: "🏰", price: 400000, rent: 5600 },
+  beachvilla: { name: "Beachfront Villa", emoji: "🏖️", price: 700000, rent: 9500 },
   penthouse: { name: "Sky Penthouse", emoji: "🌆", price: 1000000, rent: 13000 },
+  mansion: { name: "Grand Mansion", emoji: "🏛️", price: 2000000, rent: 25500 },
+  yacht: { name: "Luxury Yacht", emoji: "🛥️", price: 3000000, rent: 37000 },
   island: { name: "Private Island", emoji: "🏝️", price: 5000000, rent: 60000 },
 };
 

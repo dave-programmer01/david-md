@@ -3,13 +3,11 @@ const core = require("../../economy/core");
 const world = require("../../economy/world");
 const social = require("../../economy/social");
 const pending = require("../../economy/pending");
-const { MIN, HOUR, DAY } = require("../../economy/data");
+const { stars, record, checkTarget, markTarget, addHeat, fineFor } = require("../../economy/crime");
+const { MIN, HOUR } = require("../../economy/data");
 
 const { C, fail, money } = core;
 
-// All of this is a game between registered players over play money.
-const MIN_LEVEL = 3;
-const SAME_TARGET = 6 * HOUR;
 const COURT_FEE = 250;
 const TRIAL_MS = 5 * MIN;
 
@@ -19,13 +17,6 @@ const CRIMES = {
   blackmail: { label: "blackmail", emoji: "🗂️", cd: 6 * HOUR, base: 0.4, needs: "dirt", from: "bank", floor: 5_000, take: [0.05, 0.1], cap: 75_000, fine: 0.2, minFine: 1_500, heat: [2, 3] },
 };
 
-const stars = (heat) => (heat ? "⭐".repeat(heat) : "none");
-
-function record(u, text) {
-  u.crime.history.unshift({ t: Date.now(), text });
-  if (u.crime.history.length > 20) u.crime.history.length = 20;
-}
-
 const odds = (kind, me, now) =>
   Math.min(0.85, Math.max(0.05,
     CRIMES[kind].base + core.vibe(me, "crime", now) - me.crime.heat * 0.05 + (CRIMES[kind].item && core.has(me, CRIMES[kind].item) ? 0.2 : 0)));
@@ -34,19 +25,12 @@ const odds = (kind, me, now) =>
 function checkAllowed(E, kind, user) {
   const { me, now } = E;
   const k = CRIMES[kind];
-  if (me.coupleId && me.coupleId === user.coupleId) fail("💔 Your own partner?! Absolutely not.");
-  if (core.level(me) < MIN_LEVEL) fail(`🐣 You need to be *level ${MIN_LEVEL}* for a life of (pretend) crime.`);
   const wait = (me.cd[kind] || 0) + k.cd - now;
   if (wait > 0) fail(`⏳ Lie low for *${core.dur(wait)}* first.`);
-  if (core.level(user) < MIN_LEVEL || now - user.created < DAY) fail(`🛡️ ${user.username} is new here and still protected.`);
-  if ((user.effects.guard || 0) > now) fail(`🕴️ ${user.username} has a bodyguard. You think better of it.`);
-  const again = (me.cd[`crime:${user.id}`] || 0) + SAME_TARGET - now;
-  if (again > 0) fail(`👀 ${user.username} is watching for you. Wait *${core.dur(again)}* or pick someone else.`);
+  checkTarget(E, user);
   if (k.needs && !core.has(me, k.needs)) fail(`🗂️ You need a *Dirt File* for that. Try the *${E.p}blackmarket*.`);
   if (user[k.from] < k.floor) fail(`🪙 ${user.username} doesn't have enough ${k.from === "bank" ? "in the bank" : "on them"} to be worth it.`);
 }
-
-const fineFor = (k, u) => Math.max(k.minFine, Math.min(20_000, Math.round((u.wallet + u.bank) * k.fine)));
 
 const plan = (kind, verb, desc) =>
   define({
@@ -61,7 +45,7 @@ const plan = (kind, verb, desc) =>
       return (
         `${k.emoji} *Plan: ${verb} ${user.username}*\n\n` +
         `Chance of success: *${Math.round(odds(kind, E.me, E.now) * 100)}%*\n` +
-        `If you're caught: a *${money(fineFor(k, E.me))}* fine and ${"⭐".repeat(k.heat[1])}\n\n` +
+        `If you're caught: a *${money(fineFor(E.me, k.fine, k.minFine))}* fine and ${"⭐".repeat(k.heat[1])}\n\n` +
         `Go for it? *${E.p}confirm* _(60 seconds)_`
       );
     },
@@ -87,20 +71,15 @@ module.exports = [
 
       const k = CRIMES[crime.kind];
       const p = odds(crime.kind, me, now);
-      for (const [key, at] of Object.entries(me.cd)) if (key.startsWith("crime:") && now - at > SAME_TARGET) delete me.cd[key];
       me.cd[crime.kind] = now;
-      me.cd[`crime:${user.id}`] = now;
+      markTarget(me, user, now);
       me.crime.attempts += 1;
       if (k.item) core.takeItem(me, k.item);
       if (k.needs) core.takeItem(me, k.needs);
       const burner = core.takeItem(me, "burner");
-      const addHeat = (n) => {
-        me.crime.heat = Math.min(5, me.crime.heat + (burner ? Math.floor(n / 2) : n));
-        me.crime.heatAt = now;
-      };
 
       if (k.from === "wallet" && core.takeItem(user, "padlock")) {
-        addHeat(1);
+        addHeat(me, 1, burner, now);
         record(me, `Tried ${k.label} on ${user.username}, foiled by a padlock`);
         record(user, `Your padlock stopped ${me.username}`);
         return `🔒 ${E.at(user)}'s padlock held! ${E.at(me)} legged it with nothing.\nWanted level: ${stars(me.crime.heat)}`;
@@ -112,7 +91,7 @@ module.exports = [
         user[k.from] -= loot;
         core.log(user, -loot, `Lost to ${k.label}`);
         core.give(me, loot, `Proceeds of ${k.label}`, { earned: false });
-        addHeat(k.heat[0]);
+        addHeat(me, k.heat[0], burner, now);
         me.crime.success += 1;
         me.crime.stolen += loot;
         user.crime.lost += loot;
@@ -128,10 +107,10 @@ module.exports = [
         );
       }
 
-      const paid = core.seize(me, fineFor(k, me), `Fine for ${k.label}`);
+      const paid = core.seize(me, fineFor(me, k.fine, k.minFine), `Fine for ${k.label}`);
       core.give(user, Math.floor(paid / 2), `Compensation from ${me.username}`, { earned: false });
       await core.toTreasury(tx, paid / 2);
-      addHeat(k.heat[1]);
+      addHeat(me, k.heat[1], burner, now);
       me.crime.caught += 1;
       me.crime.fines += paid;
       record(me, `Caught attempting ${k.label} on ${user.username}, fined ${money(paid)}`);

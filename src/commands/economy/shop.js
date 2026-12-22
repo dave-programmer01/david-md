@@ -2,6 +2,7 @@ const define = require("../../economy/define");
 const core = require("../../economy/core");
 const world = require("../../economy/world");
 const pending = require("../../economy/pending");
+const joint = require("../../economy/joint");
 const { MIN, HOUR, DAY, ITEMS } = require("../../economy/data");
 
 const { C, fail, money } = core;
@@ -21,16 +22,16 @@ function nameAndQty(args) {
   return { name: words.join(" "), qty };
 }
 
-/** Buy from whichever shelf is out right now. */
-async function buy(E, list, command) {
+/** Buy from whichever shelf is out right now, or by name from what's always in stock. */
+async function buy(E, list, command, always = []) {
   const { me } = E;
   const { name, qty } = nameAndQty(E.args);
   if (!name) fail(`Buy what? e.g. *${E.p}${command} 2* or *${E.p}${command} ${ITEMS[list[0].id].name.toLowerCase()}*`);
-  const entry = /^\d+$/.test(name) ? list[Number(name) - 1] : list.find((x) => x.id === core.findItem(name));
+  const entry = /^\d+$/.test(name) ? list[Number(name) - 1] : [...list, ...always].find((x) => x.id === core.findItem(name));
   if (!entry) fail(`❌ *${name}* isn't on the shelf right now.`);
   if (qty < 1 || qty > 20) fail("❌ You can buy 1 to 20 at a time.");
   const item = ITEMS[entry.id];
-  if (item.kind === "tool" && (core.has(me, entry.id) || qty > 1)) fail(`❌ One ${item.name} is all you need — it never wears out.`);
+  if (["tool", "vehicle"].includes(item.kind) && (core.has(me, entry.id) || qty > 1)) fail(`❌ One ${item.name} is all you need — it never wears out.`);
   const cost = entry.price * qty;
   core.take(me, cost, `Bought ${item.name}${qty > 1 ? ` ×${qty}` : ""}`);
   core.addItem(me, entry.id, qty);
@@ -79,6 +80,24 @@ function moveSide(from, to, side, note) {
   }
 }
 
+/** A shelf that never rotates, bought from by name. */
+const showroom = (name, aliases, kind, title, desc, tip) =>
+  define({
+    name,
+    aliases,
+    desc,
+    usage: `.${name}`,
+    guest: true,
+    run: async (E) => {
+      const lines = world.alwaysStocked(E.now, [kind]).map(({ id, price }) =>
+        `${core.itemLabel(id)} — *${money(price)}*${E.me && core.has(E.me, id) ? " ✅" : ""}\n     _${id}_ · ${ITEMS[id].desc}`);
+      return (
+        `${title}\n\n${lines.join("\n")}\n\nBuy with *${E.p}buy <name>*\n_${tip(E)}_` +
+        (E.me ? `\n👛 You have ${money(E.me.wallet)}` : "")
+      );
+    },
+  });
+
 module.exports = [
   define({
     name: "dailyshop",
@@ -90,7 +109,9 @@ module.exports = [
       const w = world.weatherAt(E.now);
       return (
         `🛒 *Daily shop*${w.prices !== 1 ? `  ${w.emoji} _${w.name} prices_` : ""}\n\n${shelf(world.dailyShop(E.now))}\n\n` +
-        `Buy with *${E.p}buydaily <number> [qty]*\n_New stock in ${core.dur(world.untilNext(E.now, DAY))}._` +
+        `Buy with *${E.p}buydaily <number> [qty]*\n_New stock in ${core.dur(world.untilNext(E.now, DAY))}._\n\n` +
+        `*Always in stock*\n🏎️ *${E.p}cars* — from scooters to supercars\n🔫 *${E.p}weapons* — for heists, and for guarding against them\n` +
+        `🏰 *${E.p}properties* — villas, mansions, a yacht\n_Buy any of them by name, e.g. ${E.p}buy ferrari_` +
         (E.me ? `\n👛 You have ${money(E.me.wallet)}` : "")
       );
     },
@@ -102,14 +123,22 @@ module.exports = [
     desc: "Buy something from the daily shop",
     usage: ".buydaily <number|name> [qty]",
     run: async (E) => {
-      const { entry, qty, cost } = await buy(E, world.dailyShop(E.now), "buydaily");
+      const home = joint.parseProp(E.args);
+      if (home.type) return joint.buyProperty(E, home);
+      const { entry, qty, cost } = await buy(E, world.dailyShop(E.now), "buydaily", world.alwaysStocked(E.now));
       const item = ITEMS[entry.id];
       const how = item.kind === "gift" ? `Give it with *${E.p}gift @user ${item.name.toLowerCase()}*`
         : item.kind === "ring" ? `When you're ready: *${E.p}propose*`
         : item.desc;
+      if (item.kind === "vehicle" && cost >= 400_000) await core.news(E.tx, `${item.emoji} ${E.me.username} is driving a brand new ${item.name}!`);
       return `✅ Bought ${core.itemLabel(entry.id, qty)} for *${money(cost)}*.\n_${how}_\n👛 ${money(E.me.wallet)} left`;
     },
   }),
+
+  showroom("cars", ["vehicles", "garage"], "vehicle", "🏎️ *Showroom*", "Cars for your heists — more seats, bigger crew",
+    (E) => `Take one on a heist with ${E.p}rob @user <car>`),
+  showroom("weapons", ["guns", "armory"], "weapon", "🔫 *Weapons*", "Weapons for heists, and for guarding against them",
+    () => "Your crew brings the best one each of them owns. Get caught and the police keep it."),
 
   define({
     name: "blackmarket",
