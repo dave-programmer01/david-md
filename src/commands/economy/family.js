@@ -59,7 +59,7 @@ module.exports = [
       const kids = social.childrenOf(me, c);
       if (kids.length >= 8) fail("👶 Your house is full!");
       const name = childName(E.args.join(" "), kids);
-      core.cooldown(me, "adopt", 2 * DAY, "The agency is still processing your last adoption");
+      core.cooldown(me, "adopt", social.COUPLE_CD, "The agency is still processing your last adoption");
       core.take(me, ADOPT_COST, `Adopted ${name}`);
       (married ? c.children : me.children).push({ name, born: E.now, adopted: true });
       if (married) social.addLove(E, c, 6);

@@ -371,6 +371,14 @@ test("love: the whole ladder, then a child", async () => {
   has(await say(bob, ".accept"), /first date/);
   has(await say(cat, ".date {ann}"), /already taken/);
   has(await say(ann, ".engage"), /You need \*25\* love/);
+  has(await say(bob, ".date"), /next one in \*(5m|4m 5\ds)\*/);
+  has(await say(ann, ".love"), /love\n/);
+  has(await say(ann, ".love"), /knows you love them.*(5m|4m 5\ds)/s);
+  has(await say(bob, ".love"), /love\n/); // each partner has their own clock
+  skip(5 * MIN + 1000);
+  has(await say(ann, ".love"), /love\n/);
+  has(await say(ann, ".date"), /asking you on a date/);
+  has(await say(bob, ".accept"), /lovely date/);
   const c = structuredClone(await couple(ann));
   c.love = 90;
   await db.raw().set(C.COUPLES, c.id, c);
@@ -384,7 +392,9 @@ test("love: the whole ladder, then a child", async () => {
   await say(ann, ".marry");
   has(await say(bob, ".accept"), /Just married/);
   has(await say(ann, ".certificate"), /MARRIAGE/);
+  has(await say(ann, ".trip"), /One trip every 5m/);
   has(await say(ann, ".trip beach"), /Beach/);
+  has(await say(ann, ".trip picnic"), /just got back from a trip.*(5m|4m 5\ds)/s);
   has(await say(ann, ".gift chocolate"), /don't have/);
   has(await say(ann, ".havechild Zed"), /need a home/);
   await patch(ann, (u) => { u.wallet = 200_000; });
@@ -392,6 +402,18 @@ test("love: the whole ladder, then a child", async () => {
   has(await say(ann, ".havechild Zed"), /raise a child/);
   has(await say(bob, ".accept"), /Welcome to the world, \*Zed\*/);
   has(await say(bob, ".family"), /Zed/);
+  has(await say(ann, ".havechild Kim"), /family just grew.*(5m|4m 5\ds)/s);
+
+  // Nothing a couple does makes them wait more than five minutes.
+  skip(5 * MIN + 1000);
+  has(await say(ann, ".trip picnic"), /Picnic/);
+  has(await say(ann, ".adopt Kim"), /new home/);
+  has(await say(ann, ".adopt Lee"), /still processing.*(5m|4m 5\ds)/s);
+  has(await say(ann, ".havechild Lee"), /raise a child/);
+  has(await say(bob, ".deny"), /./);
+  const kids = structuredClone(await couple(ann));
+  kids.children = kids.children.filter((k) => k.name === "Zed");
+  await db.raw().set(C.COUPLES, kids.id, kids);
 });
 
 test("joint account: free under the limit, approval above it", async () => {

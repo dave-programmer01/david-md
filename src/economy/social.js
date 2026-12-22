@@ -1,6 +1,6 @@
 const core = require("./core");
 const world = require("./world");
-const { DAY, PROPERTIES } = require("./data");
+const { MIN, DAY, PROPERTIES } = require("./data");
 
 const { C } = core;
 
@@ -11,6 +11,9 @@ const STAGES = {
   engaged: { label: "Engaged", emoji: "💍" },
   married: { label: "Married", emoji: "💒" },
 };
+
+/** The wait between dates, love, trips and children — the same for all of them. */
+const COUPLE_CD = 5 * MIN;
 
 const partnerId = (c, u) => (c.a === u.id ? c.b : c.a);
 const jointOpen = (c) => !!c && (c.stage === "engaged" || c.stage === "married");
@@ -144,6 +147,7 @@ async function quitJob(E, u) {
 const propLabel = (p) => `${PROPERTIES[p.type].emoji} ${PROPERTIES[p.type].name}`;
 
 module.exports = {
+  COUPLE_CD,
   STAGES, partnerId, jointOpen, couple, partnerOf, needCouple, addLove, loveBar, jointLog, dissolve,
   childrenOf, hasHome, team, perks, teamLog, leaveTeam, closeBusiness, quitJob, propLabel,
 };

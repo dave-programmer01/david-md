@@ -3,13 +3,12 @@ const core = require("../../economy/core");
 const social = require("../../economy/social");
 const pending = require("../../economy/pending");
 const { childName } = require("../../economy/family");
-const { MIN, HOUR, DAY, ITEMS, TRIPS, BUSINESSES } = require("../../economy/data");
+const { MIN, ITEMS, TRIPS, BUSINESSES } = require("../../economy/data");
 
 const { C, fail, money } = core;
 
 const ASK_TTL = 3 * MIN;
 const DATE_COST = 500;
-const DATE_COOLDOWN = 6 * HOUR;
 const WEDDING_COST = 20_000;
 const CHILD_COST = 5_000;
 const LOVE_FOR = { engage: 25, propose: 50, marry: 70 };
@@ -56,7 +55,7 @@ const ACCEPT = {
     const theirs = await social.couple(E, from);
     if ((mine || theirs) && mine?.id !== theirs?.id) fail("💔 One of you is already seeing someone else.");
     if (from.wallet < DATE_COST) fail(`😬 ${from.username} can't cover the ${money(DATE_COST)} for the date.`);
-    if (mine) core.cooldown(mine, "date", DATE_COOLDOWN, "You two just had a date");
+    if (mine) core.cooldown(mine, "date", social.COUPLE_CD, "You two just had a date");
     core.take(from, DATE_COST, `Date with ${me.username}`);
     if (!mine) {
       const c = newCouple(E, from, me);
@@ -108,7 +107,7 @@ const ACCEPT = {
     const c = await sameCouple(E, from, "married");
     if (c.children.length >= 8) fail("👶 Eight children is plenty!");
     if (from.wallet < CHILD_COST) fail(`😬 ${from.username} can't cover the ${money(CHILD_COST)}.`);
-    core.cooldown(c, "child", 2 * DAY, "Your family just grew");
+    core.cooldown(c, "child", social.COUPLE_CD, "Your family just grew");
     core.take(from, CHILD_COST, `Welcoming ${req.name}`);
     c.children.push({ name: req.name, born: E.now });
     social.addLove(E, c, 8);
@@ -142,7 +141,7 @@ module.exports = [
         const partner = await social.partnerOf(E, c);
         if (user && user.id !== partner?.id) fail(`😳 You're with ${partner?.username || "someone"}! *${E.p}divorce* ends it, if that's what you want.`);
         user = partner;
-        const left = (c.cd.date || 0) + DATE_COOLDOWN - E.now;
+        const left = (c.cd.date || 0) + social.COUPLE_CD - E.now;
         if (left > 0) fail(`⏳ You two just had a date — next one in *${core.dur(left)}*.`);
       }
       if (!user) fail(`Who's the lucky one? *${E.p}date @user*`);
@@ -175,7 +174,7 @@ module.exports = [
     usage: ".love",
     run: async (E) => {
       const { c, partner } = await social.needCouple(E);
-      core.cooldown(E.me, "love", 12 * HOUR, "Your partner knows you love them");
+      core.cooldown(E.me, "love", social.COUPLE_CD, "Your partner knows you love them");
       const gained = social.addLove(E, c, core.rand(3, 6));
       const line = core.pick([
         "sent a good-morning text", "left a sweet note", "made breakfast in bed", "wrote a tiny poem",
@@ -239,11 +238,11 @@ module.exports = [
         return (
           `🧳 *Where to?*\n\n` +
           Object.entries(TRIPS).map(([id, t]) => `${t.emoji} *${t.name}* — ${money(t.cost)} · +${t.love} love\n     _${E.p}trip ${id}_`).join("\n") +
-          `\n\n_One trip every 3 days._`
+          `\n\n_One trip every ${core.dur(social.COUPLE_CD)}._`
         );
       }
       const { c, partner } = await social.needCouple(E);
-      core.cooldown(c, "trip", 3 * DAY, "You two just got back from a trip");
+      core.cooldown(c, "trip", social.COUPLE_CD, "You two just got back from a trip");
       core.take(E.me, dest.cost, dest.name);
       const gained = social.addLove(E, c, dest.love);
       c.trips += 1;
@@ -341,7 +340,7 @@ module.exports = [
       const { c, partner } = await social.needCouple(E, ["married"]);
       if (!social.hasHome(E.me, c) && !partner.props.length) fail(`🏠 You need a home first. See *${E.p}properties*`);
       if (c.children.length >= 8) fail("👶 Eight children is plenty!");
-      const left = (c.cd.child || 0) + 2 * DAY - E.now;
+      const left = (c.cd.child || 0) + social.COUPLE_CD - E.now;
       if (left > 0) fail(`⏳ Your family just grew. Try again in *${core.dur(left)}*.`);
       if (E.me.wallet < CHILD_COST) fail(`❌ You'll need *${money(CHILD_COST)}* in your wallet for everything a baby needs.`);
       const name = childName(E.args.join(" "), [...c.children, ...E.me.children]);
