@@ -81,11 +81,12 @@ function serialize(sock, raw) {
     ...new Set(
       [
         sender,
-        raw.key.participantPn,
-        raw.key.participantLid,
-        raw.key.senderPn,
-        raw.key.senderLid,
-        !isGroup ? chat : null,
+        // Baileys puts "the other one" here, whichever kind that happens to be.
+        raw.key.participantAlt,
+        // In a DM the chat is the other person, so it only identifies the
+        // sender when they wrote the message. On our own it is the recipient.
+        ...(fromMe ? [botJid, sock?.user?.lid] : []),
+        ...(!isGroup && !fromMe ? [chat, raw.key.remoteJidAlt] : []),
       ]
         .filter(Boolean)
         .map(jidNormalizedUser)

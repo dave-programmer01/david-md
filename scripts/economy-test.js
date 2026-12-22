@@ -62,7 +62,7 @@ const sock = {
   },
   groupMetadata: async (jid) => ({
     subject: "Test", addressingMode: jid === LID_GROUP ? "lid" : "pn",
-    participants: people.map((p) => (jid === LID_GROUP ? { id: p.lid, jid: p.pn } : { id: p.pn, lid: p.lid })),
+    participants: people.map((p) => (jid === LID_GROUP ? { id: p.lid, phoneNumber: p.pn } : { id: p.pn, lid: p.lid })),
   }),
 };
 let seq = 0;
@@ -81,7 +81,7 @@ async function say(who, text, { chat = GROUP } = {}) {
   await handleMessageUpsert(sock, {
     type: "notify",
     messages: [{
-      key: { remoteJid: chat, id: `MSG${++seq}`, fromMe: false, participant: lid ? who.lid : who.pn, ...(lid ? { participantPn: who.pn } : {}) },
+      key: { remoteJid: chat, id: `MSG${++seq}`, fromMe: false, participant: lid ? who.lid : who.pn, ...(lid ? { participantAlt: who.pn } : {}) },
       pushName: who.name,
       messageTimestamp: Math.floor(Date.now() / 1000),
       message: { extendedTextMessage: { text: body, contextInfo: { mentionedJid: mentioned } } },

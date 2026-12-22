@@ -24,7 +24,7 @@ async function groupMetadata(sock, jid, { fresh = false } = {}) {
  * That failure is silent, and it reads as "you are not an admin".
  */
 const identitiesOf = (participant) =>
-  [participant?.id, participant?.jid, participant?.lid]
+  [participant?.id, participant?.phoneNumber, participant?.lid]
     .filter(Boolean)
     .map(jidNormalizedUser)
     .filter(Boolean);

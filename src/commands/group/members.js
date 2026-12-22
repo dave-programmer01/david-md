@@ -105,13 +105,13 @@ module.exports = [
       // Identity matching, not string equality: in a LID-addressed group the
       // bot's own phone JID won't equal its participant id, and the bot would
       // end up in its own removal list.
-      const { sameUser } = require("../../lib/ctx");
+      const { sameUser, identitiesOf } = require("../../lib/ctx");
       const botIds = [ctx.botJid, ctx.sock.user?.lid].filter(Boolean);
 
       const admins = ctx.participants.filter((p) => ["admin", "superadmin"].includes(p.admin));
       const victims = ctx.participants
         .filter((p) => !["admin", "superadmin"].includes(p.admin))
-        .filter((p) => !sameUser([p.id, p.jid, p.lid].filter(Boolean), botIds))
+        .filter((p) => !sameUser(identitiesOf(p), botIds))
         .map((p) => jidNormalizedUser(p.id));
 
       if (!victims.length) return ctx.reply("Everyone here is already an admin — nothing to do.");
