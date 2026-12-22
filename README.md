@@ -9,7 +9,7 @@ downloads, media editing, a full community economy game and more. Deploy your ow
 
 ### 1. Get your session ID
 
-**→ [david-pair-x6t8.onrender.com](https://david-pair-x6t8.onrender.com)**
+**→ [david-pair-production.up.railway.app](https://david-pair-production.up.railway.app)**
 
 Enter your WhatsApp number and you'll get an 8-character code. Link it on your
 phone:
