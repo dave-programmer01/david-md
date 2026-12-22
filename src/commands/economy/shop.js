@@ -194,7 +194,7 @@ module.exports = [
         }
 
         const effects = {
-          coffee: () => { delete me.cd.work; return `☕ Wide awake! Your *${E.p}work* cooldown is gone.`; },
+          coffee: () => { me.effects.coffee = Math.max(E.now, me.effects.coffee || 0) + 30 * MIN; return `☕ Wide awake! *${E.p}work* pays 25% more for *${core.dur(me.effects.coffee - E.now)}*.`; },
           energy: () => { delete me.cd.fish; delete me.cd.hunt; delete me.cd.mine; return "⚡ Fish, hunt and mine are ready again!"; },
           clover: () => {
             if (me.effects.clover) fail("🍀 You already have a clover active.");
@@ -219,6 +219,7 @@ module.exports = [
       const active = [];
       if (me.effects.guard > E.now) active.push(`🕴️ Bodyguard — ${core.dur(me.effects.guard - E.now)} left`);
       if (me.effects.clover) active.push("🍀 Clover — next daily doubled");
+      if (me.effects.coffee > E.now) active.push(`☕ Coffee — ${core.dur(me.effects.coffee - E.now)} left`);
       return (
         `🎒 *${me.username}'s items*\n\n` +
         owned.map(([id, n]) => `${core.itemLabel(id, n)}\n     _${ITEMS[id].desc}_`).join("\n") +

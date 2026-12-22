@@ -120,7 +120,7 @@ const ACCEPT = {
     const { me } = E;
     const biz = from.business;
     if (!biz) fail("❌ That business has closed.");
-    if (me.employer) fail(`❌ You already have a job. *${E.p}business quit* first.`);
+    if (me.employer) fail(`❌ You already work at someone's business. *${E.p}business quit* first.`);
     if (biz.staff.length >= BUSINESSES[biz.kind].staff) fail("❌ That position has been filled.");
     biz.staff.push({ name: me.username, userId: me.id, wage: req.wage, at: E.now });
     me.employer = from.id;

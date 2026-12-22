@@ -56,7 +56,7 @@ const MENU_ORDER = [
   // Whatsapp
   "react", "edit", "send", "forward",
   // Economy
-  "economy", "register", "daily", "weekly", "work", "beg", "fish", "hunt", "mine", "quests",
+  "economy", "register", "daily", "weekly", "job", "work", "beg", "fish", "hunt", "mine", "quests",
   "blackjack", "hit", "stand", "double", "flip",
   "bank", "deposit", "withdraw", "give", "loan", "repay", "credit", "statement", "interest",
   "dailyshop", "buydaily", "cars", "weapons", "blackmarket", "buyblack", "items", "auction", "bid", "auctions", "trade",

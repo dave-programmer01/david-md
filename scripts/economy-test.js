@@ -211,8 +211,30 @@ test("daily, weekly, work: payouts, cooldowns, streak", async () => {
   skip(3 * DAY);
   has(await say(eve, ".daily"), /Streak: \*1\*/);
   has(await say(eve, ".weekly"), /Weekly reward/);
-  has(await say(eve, ".work"), /earned/);
-  has(await say(eve, ".work"), /still tired/);
+  has(await say(eve, ".work"), /don't have a job yet.*Dog Walker/s); // and no cooldown for asking
+  has(await say(eve, ".job"), /Dog Walker\* — ₲130–₲190\n.*Astronaut.*🔒 level 40/s);
+  has(await say(eve, ".job pilot"), /needs level \*30\*/);
+  has(await say(eve, ".job wizard"), /no job called/);
+  has(await say(eve, ".job 99"), /no job called/);
+  has(await say(eve, ".job 1"), /now a \*Dog Walker\*/);
+  const paid = async (text) => { const before = (await acc(eve)).wallet; has(await say(eve, text), /earned/); return (await acc(eve)).wallet - before; };
+  assert.ok((await paid(".work")) > 0);
+  has(await say(eve, ".work"), /still tired.*(1m|2m)/s);
+  skip(2 * MIN);
+  has(await say(eve, ".job street musician"), /now a \*Street Musician\*/);
+  has(await say(eve, ".work"), /🎸 \*Street Musician\*/);
+  // Losing the level loses the job, until another is picked.
+  await patch(eve, (u) => { u.job = "pilot"; u.cd.work = 0; });
+  has(await say(eve, ".work"), /need level \*30\*/);
+  await say(eve, ".job dog");
+  // Coffee adds a quarter to every shift while it lasts.
+  const shift = async () => { await patch(eve, (u) => { u.cd.work = 0; u.quests = null; u.effects = u.effects.coffee ? { coffee: u.effects.coffee } : {}; }); await say(eve, ".quests"); await patch(eve, (u) => { u.quests.list.forEach((q) => { q.done = true; }); u.quests.bonus = true; }); return withDice(0.5, () => paid(".work")); };
+  const plain = await shift();
+  await patch(eve, (u) => { u.inv.coffee = 1; });
+  has(await say(eve, ".items use coffee"), /25% more for \*30m\*/);
+  assert.ok((await shift()) > plain * 1.15);
+  skip(31 * MIN);
+  assert.ok(!/Coffee — /.test(await say(eve, ".items")));
   for (const c of ["fish", "hunt", "mine"]) has(await say(eve, `.${c}`), /found/);
   has(await say(eve, ".quests"), /Today's quests/);
 });
@@ -247,8 +269,8 @@ test("shop, items and trades", async () => {
   has(await say(ann, ".buydaily ring"), /Bought/);
   has(await say(ann, ".buydaily 99"), /isn't on the shelf/);
   has(await say(ann, ".blackmarket"), /Black market/);
-  await patch(ann, (u) => { u.inv.coffee = 1; u.inv.rose = 3; u.cd.work = Date.now(); });
-  has(await say(ann, ".items use coffee"), /cooldown is gone/);
+  await patch(ann, (u) => { u.inv.coffee = 1; u.inv.rose = 3; });
+  has(await say(ann, ".items use coffee"), /Wide awake/);
   has(await say(ann, ".items sell rose"), /Sold/);
   await patch(bob, (u) => { u.inv = { diamond: 1 }; u.wallet = 0; });
   has(await say(ann, ".trade {bob} 1000, 2 rose for diamond"), /Trade offer/);
@@ -659,12 +681,12 @@ test("ecoadmin is owner-only", async () => {
 const ROUNDS = Number(process.env.FUZZ) || 3000;
 test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
   const names = registry.list().filter((c) => c.category === "Economy").flatMap((c) => [c.name, ...c.aliases]);
-  const { PROPERTIES, STOCKS, BUSINESSES, PROJECTS, TRIPS } = require("../src/economy/data");
+  const { PROPERTIES, STOCKS, BUSINESSES, PROJECTS, TRIPS, JOBS } = require("../src/economy/data");
   const words = [
     "{ann}", "{bob}", "{cat}", "{dan}", "{eve}", "ann", "bob", "all", "half", "0", "1", "2", "3", "50", "1000", "5k", "1m", "-5", "1e9",
     "confirm", "accept", "decline", "joint", "for", "use", "sell", "cancel", "clear", "limit", "buy", "redeem", "repair", "leader", "guilty", "innocent",
     "constructor", "__proto__", "toString", "🦊", "bio", "emoji", "Zed", "Kim", "x3", "#1",
-    ...Object.keys(ITEMS), ...Object.keys(PROPERTIES), ...Object.keys(STOCKS), ...Object.keys(BUSINESSES), ...Object.keys(PROJECTS), ...Object.keys(TRIPS),
+    ...Object.keys(ITEMS), ...Object.keys(PROPERTIES), ...Object.keys(STOCKS), ...Object.keys(BUSINESSES), ...Object.keys(PROJECTS), ...Object.keys(TRIPS), ...Object.keys(JOBS),
     "create", "fund", "collect", "upgrade", "hire", "fire", "payroll", "close", "quit", "invite", "build", "promote", "demote", "kick", "leave", "settings", "open", "on", "withdraw", "officers",
   ];
   const pick = (l) => l[Math.floor(realRandom() * l.length)];
@@ -678,7 +700,7 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
     () => `auction ${pick(Object.keys(ITEMS))} ${pick(["1", "500", "5k"])} 1`, () => `bid ${1 + Math.floor(realRandom() * 60)} ${pick(["", "1k", "10k", "all"])}`,
     () => `trade ${pick(["{ann}", "{bob}", "{cat}"])} ${pick(["100", "rose", "2 coffee"])} for ${pick(["50", "ring", "nothing"])}`, () => "trade accept",
     () => `buystock ${pick(Object.keys(STOCKS))} ${pick(["1", "50", "max"])}`, () => `sellstock ${pick(Object.keys(STOCKS))} ${pick(["1", "all"])}`,
-    () => pick(["loan 5k", "repay all", "deposit all", "withdraw all", "daily", "weekly", "work", "fish", "hunt", "mine", "npc", "interest", "buydaily 1", "buydaily ring", "buyblack 1 2", "treasury buy 5k", "treasury redeem", "register", "buyprop shack", "sellprop 1", "insure 1"]),
+    () => pick(["loan 5k", "repay all", "deposit all", "withdraw all", "daily", "weekly", "work", "work", `job ${1 + Math.floor(realRandom() * 15)}`, "fish", "hunt", "mine", "npc", "interest", "buydaily 1", "buydaily ring", "buyblack 1 2", "treasury buy 5k", "treasury redeem", "register", "buyprop shack", "sellprop 1", "insure 1"]),
     () => `${pick(["flip", "bj", "bj"])} ${pick(["10", "500", "5k", "all", "half"])}`, () => pick(["hit", "stand", "double"]), () => pick(["hit", "stand"]),
     () => `rob ${pick(["{ann}", "{bob}", "{cat}", "{dan}", "{eve}"])}`, () => "join", () => "join", () => pick(["rob go", "rob go", "rob leave", "rob cancel", "rob"]),
     () => `buy ${pick(["sedan", "van", "ferrari", "scooter", "pistol", "rifle", "grenade 2", "villa", "yacht joint"])}`,

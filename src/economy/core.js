@@ -210,7 +210,7 @@ function newUser(id, username, jid, name) {
     cd: {}, streak: 0, inv: {}, effects: {},
     ledger: [], stats: { earned: 0, spent: 0 }, week: { key: weekKey(now), earned: 0 },
     stocks: {}, bonds: [], props: [], stormAt: now,
-    business: null, employer: null, coupleId: null, teamId: null,
+    job: null, business: null, employer: null, coupleId: null, teamId: null,
     children: [], beneficiary: null, legacy: { points: 0, gen: 1, ancestors: [] },
     crime: { heat: 0, heatAt: now, attempts: 0, success: 0, caught: 0, stolen: 0, lost: 0, fines: 0, won: 0, lostCases: 0, claims: {}, history: [] },
     quests: null,

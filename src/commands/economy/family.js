@@ -138,7 +138,7 @@ module.exports = [
       const ancestor = { gen: me.legacy.gen, estate: worth, level: lvl, at: E.now, heir: heir?.username || kid?.name || null };
 
       const fresh = core.newUser(me.id, me.username, me.jid, me.name);
-      for (const key of ["wallet", "bank", "interest", "xp", "loan", "streak", "inv", "effects", "stocks", "bonds", "props", "beneficiary", "quests"]) me[key] = fresh[key];
+      for (const key of ["wallet", "bank", "interest", "xp", "loan", "streak", "inv", "effects", "stocks", "bonds", "props", "beneficiary", "quests", "job"]) me[key] = fresh[key];
       me.cd = { retire: E.now, daily: me.cd.daily || 0, weekly: me.cd.weekly || 0 };
       me.interestAt = E.now;
       me.stormAt = E.now;

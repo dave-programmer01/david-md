@@ -49,7 +49,8 @@ module.exports = [
         `🎉 *Welcome, ${name}!*\n\n` +
         `You start with *${money(user.wallet)}*. Some first moves:\n` +
         `• *${E.p}daily* — free coins every day\n` +
-        `• *${E.p}work*, *${E.p}fish*, *${E.p}hunt*, *${E.p}mine* — earn\n` +
+        `• *${E.p}job* — pick a job, then *${E.p}work*\n` +
+        `• *${E.p}fish*, *${E.p}hunt*, *${E.p}mine* — earn more\n` +
         `• *${E.p}deposit all* — keep it safe from thieves\n` +
         `• *${E.p}quests* — today's goals\n\n` +
         `Every command: *${E.p}economy*`

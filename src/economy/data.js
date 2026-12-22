@@ -19,7 +19,7 @@ const ITEMS = {
   laptop: { name: "Laptop", emoji: "💻", price: 6000, kind: "tool", desc: "+25% from .work" },
 
   // Consumables — `.items use <name>`, or used up automatically.
-  coffee: { name: "Coffee", emoji: "☕", price: 400, kind: "consumable", desc: "Use it to reset your .work cooldown" },
+  coffee: { name: "Coffee", emoji: "☕", price: 400, kind: "consumable", desc: "Use it for +25% from .work for 30 minutes" },
   energy: { name: "Energy Drink", emoji: "⚡", price: 900, kind: "consumable", desc: "Use it to reset fish, hunt and mine cooldowns" },
   clover: { name: "Lucky Clover", emoji: "🍀", price: 1500, kind: "consumable", desc: "Use it to double your next .daily" },
   padlock: { name: "Padlock", emoji: "🔒", price: 2000, kind: "consumable", desc: "Blocks the next steal or mug on you (automatic)" },
@@ -141,14 +141,24 @@ const WEATHERS = [
   { id: "goldrush", name: "Gold Rush", emoji: "🪙", weight: 10, income: 1, prices: 1, drift: 0.002, interest: 1, mining: 2, desc: "Mining pays double." },
 ];
 
-const JOBS = [
-  "delivered pizzas across town", "fixed a neighbour's Wi-Fi", "walked six very energetic dogs",
-  "worked a double shift at the diner", "tutored a kid in maths", "designed a logo for a startup",
-  "drove for a ride-share app", "stacked shelves at the supermarket", "repaired a leaky roof",
-  "DJ'd a wedding", "edited a YouTuber's video", "washed cars in the rain", "coded a landing page",
-  "babysat twins", "painted a mural downtown", "sold lemonade like a legend", "fixed someone's printer (somehow)",
-  "moderated a chaotic group chat", "assembled IKEA furniture for a stranger", "photographed a birthday party",
-];
+// What `.work` does, chosen with `.job`. `pay` is per shift, before bonuses.
+// Where two jobs share a level, one is steady and the other is all tips and luck.
+const JOBS = {
+  dogwalker: { name: "Dog Walker", emoji: "🐕", level: 1, pay: [130, 190], did: ["walked six very energetic dogs", "chased a runaway poodle through the park", "were walked by a very large husky"] },
+  busker: { name: "Street Musician", emoji: "🎸", level: 1, pay: [40, 290], did: ["played outside the train station", "took requests in the market square", "sang the same song eleven times"] },
+  delivery: { name: "Pizza Delivery", emoji: "🍕", level: 3, pay: [190, 250], did: ["delivered pizzas across town", "found the house with no number on it", "got there in 29 minutes flat"] },
+  chef: { name: "Chef", emoji: "🍳", level: 5, pay: [240, 320], did: ["survived the dinner rush", "invented a new soup by accident", "cooked for a party of thirty"] },
+  mechanic: { name: "Mechanic", emoji: "🔧", level: 8, pay: [320, 400], did: ["brought an old engine back to life", "found out what that noise was", "changed forty tyres"] },
+  streamer: { name: "Streamer", emoji: "🎮", level: 8, pay: [80, 680], did: ["streamed for six hours straight", "rage-quit live on camera", "went viral for falling off a chair"] },
+  teacher: { name: "Teacher", emoji: "📚", level: 12, pay: [400, 500], did: ["taught fractions to thirty kids", "marked a mountain of homework", "ran the school science fair"] },
+  nurse: { name: "Nurse", emoji: "🩺", level: 16, pay: [490, 610], did: ["worked a double shift on the ward", "kept the emergency room calm", "talked someone through their first injection"] },
+  developer: { name: "Software Developer", emoji: "💻", level: 20, pay: [590, 730], did: ["fixed a bug by adding two more", "shipped on a Friday and got away with it", "spent the day on one missing bracket"] },
+  dj: { name: "DJ", emoji: "🎧", level: 20, pay: [200, 1180], did: ["packed the dance floor", "DJ'd a wedding until 3 a.m.", "played the festival's sunset set"] },
+  lawyer: { name: "Lawyer", emoji: "💼", level: 25, pay: [710, 890], did: ["won a case on a technicality", "read a 400-page contract", "objected eleven times"] },
+  pilot: { name: "Pilot", emoji: "✈️", level: 30, pay: [850, 1050], did: ["landed smoothly in a storm", "flew overnight across the ocean", "got a round of applause on landing"] },
+  astronaut: { name: "Astronaut", emoji: "🚀", level: 40, pay: [1150, 1450], did: ["fixed a solar panel on a spacewalk", "grew lettuce in orbit", "docked with the space station by hand"] },
+  moviestar: { name: "Movie Star", emoji: "🎬", level: 40, pay: [300, 2400], did: ["did your own stunts", "cried on cue for nine takes", "walked the red carpet"] },
+};
 
 const BEG_DONORS = [
   "A kind grandma", "A passing tourist", "Some guy in a suit", "A street musician", "A confused pigeon",

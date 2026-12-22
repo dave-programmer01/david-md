@@ -2,9 +2,39 @@ const define = require("../../economy/define");
 const core = require("../../economy/core");
 const world = require("../../economy/world");
 const social = require("../../economy/social");
-const { MIN, HOUR, DAY, JOBS, BEG_DONORS, GATHER, ITEMS } = require("../../economy/data");
+const { MIN, DAY, JOBS, BEG_DONORS, GATHER, ITEMS } = require("../../economy/data");
 
-const { money, rand, chance, pick } = core;
+const { money, rand, chance, pick, fail } = core;
+
+const WORK_CD = 2 * MIN;
+const COFFEE = 0.25;
+
+const payText = (job) => `${money(job.pay[0])}–${money(job.pay[1])}`;
+
+/** ".job 3", ".job chef", ".job dog walker" -> a job id, or null. */
+function findJob(text) {
+  const ids = Object.keys(JOBS);
+  if (/^#?\d+$/.test(text)) return ids[Number(text.replace("#", "")) - 1] || null;
+  const compact = text.toLowerCase().replace(/[^a-z]/g, "");
+  if (!compact) return null;
+  const nameOf = (id) => JOBS[id].name.toLowerCase().replace(/[^a-z]/g, "");
+  const exact = ids.find((id) => id === compact || nameOf(id) === compact);
+  if (exact) return exact;
+  const partial = ids.filter((id) => nameOf(id).includes(compact));
+  return partial.length === 1 ? partial[0] : null;
+}
+
+function jobList(E) {
+  const lvl = core.level(E.me);
+  const mine = core.own(JOBS, E.me.job);
+  const lines = Object.entries(JOBS).map(([id, job], i) =>
+    `*${i + 1}.* ${job.emoji} *${job.name}* — ${payText(job)}` +
+    (id === E.me.job ? " ✅" : lvl < job.level ? ` · 🔒 level ${job.level}` : ""));
+  return (
+    `💼 *Jobs*\n${mine ? `You're a *${mine.name}*.` : "You don't have a job yet."} You're level *${lvl}*.\n\n${lines.join("\n")}\n\n` +
+    `Pick one with *${E.p}job <number or name>*, then *${E.p}work* every ${core.dur(WORK_CD)}.\n_Pay is per shift, before bonuses. You can switch any time._`
+  );
+}
 
 /** One fish/hunt/mine command, built from its table in the catalogue. */
 function gather(kind, emoji) {
@@ -95,22 +125,44 @@ module.exports = [
   }),
 
   define({
+    name: "job",
+    aliases: ["jobs"],
+    desc: "See the jobs you can do and pick one",
+    usage: ".job  |  .job <number or name>",
+    run: async (E) => {
+      const { me } = E;
+      const text = E.args.join(" ").trim();
+      if (!text) return jobList(E);
+      const id = findJob(text);
+      if (!id) fail(`❌ There's no job called "${text}". See the list with *${E.p}job*`);
+      const job = JOBS[id];
+      if (core.level(me) < job.level) fail(`🔒 ${job.emoji} *${job.name}* needs level *${job.level}*, and you're level ${core.level(me)}.`);
+      if (me.job === id) return `${job.emoji} You're already a *${job.name}*. Get to *${E.p}work*!`;
+      me.job = id;
+      return `${job.emoji} You're now a *${job.name}*, earning *${payText(job)}* a shift.\nStart with *${E.p}work*`;
+    },
+  }),
+
+  define({
     name: "work",
-    desc: "Do a job for coins",
+    desc: "Do a shift at the job you picked with .job",
     usage: ".work",
     run: async (E) => {
       const { me } = E;
-      core.cooldown(me, "work", HOUR, "You're still tired from your last shift");
+      const job = core.own(JOBS, me.job);
+      if (!job) return jobList(E);
+      if (core.level(me) < job.level) fail(`🔒 You need level *${job.level}* to work as a *${job.name}*. Pick another job: *${E.p}job*`);
+      core.cooldown(me, "work", WORK_CD, "You're still tired from your last shift");
       const weather = world.weatherAt(E.now);
       const perks = await social.perks(E);
       const mult =
         weather.income * core.legacyMult(me) * (me.crime.heat >= 5 ? 0.75 : 1) *
-        (1 + (core.has(me, "laptop") ? 0.25 : 0) + perks.work + core.vibe(me, "work", E.now));
-      const got = core.earn(E, me, (rand(250, 550) + core.level(me) * 30) * mult, "Work");
+        (1 + (core.has(me, "laptop") ? 0.25 : 0) + (me.effects.coffee > E.now ? COFFEE : 0) + perks.work + core.vibe(me, "work", E.now));
+      const got = core.earn(E, me, rand(...job.pay) * mult, `Work: ${job.name}`);
       core.quest(E, me, "work");
-      core.gainXp(E, me, 15);
+      core.gainXp(E, me, 5);
       return (
-        `💼 You ${pick(JOBS)} and earned *${money(got)}*.` +
+        `${job.emoji} *${job.name}* — you ${pick(job.did)} and earned *${money(got)}*.` +
         (weather.income !== 1 ? `\n${weather.emoji} _${weather.name}: ${core.pct(weather.income - 1)} pay_` : "") +
         (me.crime.heat >= 5 ? "\n🚨 _Five wanted stars — nobody pays you full rate._" : "")
       );

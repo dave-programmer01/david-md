@@ -8,7 +8,7 @@ const db = require("../../db");
 const { C, fail, money } = core;
 
 const GUIDE = [
-  ["Earn", ".daily .weekly .work .beg .fish .hunt .mine .quests"],
+  ["Earn", ".daily .weekly .job then .work · .beg .fish .hunt .mine .quests"],
   ["Bank", ".bank .deposit .withdraw (.personaldeposit/.personalwithdraw) .give @user <amt> (2% fee) .loan .repay .credit .statement .interest"],
   ["Games", ".bj <amt> then .hit .stand .double · .flip <amt> (double or nothing)"],
   ["Shop", ".dailyshop .buydaily .cars .weapons .blackmarket .buyblack .items .auction .bid .auctions .trade @user"],

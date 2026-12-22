@@ -122,7 +122,7 @@ const SUBS = {
 
     const { user } = found;
     if (user.id === me.id) fail("❌ You already work for yourself.");
-    if (user.employer) fail(`❌ ${user.username} already has a job.`);
+    if (user.employer) fail(`❌ ${user.username} already works at someone's business.`);
     if (pending.peek("request", user.id)) fail(`⏳ ${user.username} has another request to answer first. Try again in a minute.`);
     const wage = Math.round(kind.wage * 1.5);
     pending.put("request", user.id, { type: "job", from: me.id, wage }, 3 * MIN);
@@ -198,7 +198,7 @@ const SUBS = {
   },
 
   async quit(E) {
-    if (!E.me.employer) fail("❌ You don't have a job.");
+    if (!E.me.employer) fail("❌ You don't work at anyone's business.");
     const boss = await social.quitJob(E, E.me);
     return `👋 You quit${boss?.business ? ` *${boss.business.name}*` : ""}.${boss ? ` Sorry, ${E.at(boss)}.` : ""}`;
   },
