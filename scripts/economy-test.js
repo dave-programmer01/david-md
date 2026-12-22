@@ -235,6 +235,11 @@ test("daily, weekly, work: payouts, cooldowns, streak", async () => {
   assert.ok((await shift()) > plain * 1.15);
   skip(31 * MIN);
   assert.ok(!/Coffee — /.test(await say(eve, ".items")));
+  for (const c of ["fish", "hunt", "mine"]) {
+    has(await say(eve, `.${c}`), /found/);
+    has(await say(eve, `.${c}`), /need a breather.*(4m 5\ds|5m)/s);
+  }
+  skip(5 * MIN);
   for (const c of ["fish", "hunt", "mine"]) has(await say(eve, `.${c}`), /found/);
   has(await say(eve, ".quests"), /Today's quests/);
 });

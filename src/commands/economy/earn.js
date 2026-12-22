@@ -7,6 +7,7 @@ const { MIN, DAY, JOBS, BEG_DONORS, GATHER, ITEMS } = require("../../economy/dat
 const { money, rand, chance, pick, fail } = core;
 
 const WORK_CD = 2 * MIN;
+const GATHER_CD = 5 * MIN; // fish, hunt and mine, each on its own clock
 const COFFEE = 0.25;
 
 const payText = (job) => `${money(job.pay[0])}–${money(job.pay[1])}`;
@@ -45,7 +46,7 @@ function gather(kind, emoji) {
     usage: `.${kind}`,
     run: async (E) => {
       const { me } = E;
-      core.cooldown(me, kind, 15 * MIN, "You need a breather");
+      core.cooldown(me, kind, GATHER_CD, "You need a breather");
       const tooled = core.has(me, g.tool);
       const weather = world.weatherAt(E.now);
       const perks = await social.perks(E);
