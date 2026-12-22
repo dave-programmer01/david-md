@@ -1,0 +1,87 @@
+const define = require("../../economy/define");
+const core = require("../../economy/core");
+const world = require("../../economy/world");
+const social = require("../../economy/social");
+const S = require("../../settings");
+const db = require("../../db");
+
+const { C, fail, money } = core;
+
+const GUIDE = [
+  ["Earn", ".daily .weekly .work .beg .fish .hunt .mine .quests"],
+  ["Bank", ".bank .deposit .withdraw (.personaldeposit/.personalwithdraw) .give @user <amt> (2% fee) .loan .repay .credit .statement .interest"],
+  ["Shop", ".dailyshop .buydaily .blackmarket .buyblack .items .auction .bid .auctions .trade @user"],
+  ["Business", ".business kinds|create|info|fund|collect|upgrade|hire|fire|payroll|statement|close"],
+  ["Property", ".properties .buyprop .sellprop .insure"],
+  ["Invest", ".stocks .buystock .sellstock .portfolio .treasury"],
+  ["Love", ".date .accept .love .gift .trip .engage .propose .marry .relationship .divorce"],
+  ["Joint", ".jointdeposit .jointwithdraw .jointbalance .jointpay .jointsettings .jointassets .approve .deny"],
+  ["Family", ".family .havechild .adopt .beneficiary .retire .legacy"],
+  ["Team", ".teamup (create|invite|accept|fund|balance|withdraw|projects|project|build|assets|promote|settings|leave|top)"],
+  ["Crime (game only)", ".steal .mug .blackmail then .confirm · .court .verdict · .wanted .crimeprofile .crimehistory"],
+  ["World", ".top [group|weekly|bank|level|business|couples|teams|families] .networth .economyweather .news .npc .vibe .p (your card) .bal (your money) .certificate"],
+  ["Account", ".register <username> .search @username .edprofile .username .optout"],
+];
+
+module.exports = [
+  {
+    name: "economy",
+    aliases: ["eco", "ecohelp"],
+    category: "Economy",
+    desc: "Every economy command, by section",
+    usage: ".economy",
+    permission: "public",
+    react: false,
+    execute: async (ctx) => {
+      const withPrefix = (text) => text.replace(/(^|[\s(/])\.(?=[a-z])/g, `$1${ctx.prefix}`);
+      return ctx.reply(
+        `💸 *${S.ECONOMY_NAME}*\n${GUIDE.map(([title, text]) => `*${title}:* ${withPrefix(text)}`).join("\n")}\n\n` +
+          `_New here? ${ctx.prefix}register <username>_`
+      );
+    },
+  },
+
+  define({
+    name: "ecoadmin",
+    desc: "Fix balances and accounts (owner)",
+    usage: ".ecoadmin give|take|level|reset @user [n]  |  .ecoadmin stats",
+    permission: "owner",
+    guest: true,
+    run: async (E) => {
+      const sub = (E.args[0] || "").toLowerCase();
+      if (sub === "stats") {
+        const users = Object.values(await E.tx.scan(C.USERS));
+        const s = await world.state(E.tx);
+        const week = E.now - 7 * 86_400_000;
+        return (
+          `🛠️ *Economy stats*\n\nPlayers      : ${users.length}\nActive (7d)  : ${users.filter((u) => u.seen > week).length}\n` +
+          `Coins held   : ${money(users.reduce((a, u) => a + u.wallet + u.bank, 0))}\nTreasury     : ${money(s.treasury)}\n` +
+          `Couples      : ${Object.keys(await E.tx.scan(C.COUPLES)).length}\nTeams        : ${Object.keys(await E.tx.scan(C.TEAMS)).length}\n` +
+          `Businesses   : ${users.filter((u) => u.business).length}\nMode         : ${(await db.get("mode")) || S.MODE}`
+        );
+      }
+      if (!["give", "take", "level", "reset"].includes(sub)) {
+        return `🛠️ *${E.p}ecoadmin give @user 5000*\n*${E.p}ecoadmin take @user 5000*\n*${E.p}ecoadmin level @user 10*\n*${E.p}ecoadmin reset @user* — wipe their progress, keep the account\n*${E.p}ecoadmin stats*`;
+      }
+
+      const { user, rest } = await core.needTarget(E, `${E.p}ecoadmin ${sub} @user${sub === "reset" ? "" : " 5000"}`, { args: E.args.slice(1) });
+      if (sub === "reset") {
+        if (user.business) await social.closeBusiness(E, user);
+        const fresh = core.newUser(user.id, user.username, user.jid, user.name);
+        for (const key of ["ids", "bio", "emoji", "created", "seen", "employer", "coupleId", "teamId", "children"]) fresh[key] = user[key];
+        E.tx.set(C.USERS, user.id, fresh);
+        return `♻️ ${E.at(fresh)} starts over with ${money(fresh.wallet)}.`;
+      }
+      const n = core.parseAmount(rest[0], user.wallet + user.bank);
+      if (!n) fail("❌ How much?");
+      if (sub === "level") {
+        if (n > 1000) fail("❌ Pick a level from 1 to 1000.");
+        user.xp = core.xpFor(n);
+        return `⭐ ${E.at(user)} is now level *${n}*.`;
+      }
+      if (sub === "give") core.give(user, n, "From the owner", { earned: false });
+      const done = sub === "give" ? n : core.seize(user, n, "Removed by the owner");
+      return `✅ ${sub === "give" ? "Gave" : "Took"} *${money(done)}* ${sub === "give" ? "to" : "from"} ${E.at(user)}.`;
+    },
+  }),
+];

@@ -54,7 +54,7 @@ class PostgresStore {
 
   async get(collection, key, fallback = null) {
     const data = this._local(collection);
-    return key in data ? data[key] : fallback;
+    return Object.hasOwn(data, key) ? data[key] : fallback;
   }
 
   async set(collection, key, value) {

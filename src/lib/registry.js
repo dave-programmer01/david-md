@@ -5,7 +5,7 @@ const S = require("../settings");
 // Fixed order — this is what the menu prints, top to bottom.
 const CATEGORY_ORDER = [
   "General", "Owner", "Settings", "Group", "Utility", "Search",
-  "Edit", "Misc", "Converters", "System", "Download", "Whatsapp",
+  "Edit", "Misc", "Converters", "System", "Download", "Whatsapp", "Economy",
 ];
 
 const PERMISSIONS = new Set(["public", "group", "admin", "botAdmin", "owner", "sudo"]);
@@ -55,6 +55,18 @@ const MENU_ORDER = [
   "yta", "play", "spotify", "soundcloud",
   // Whatsapp
   "react", "edit", "send", "forward",
+  // Economy
+  "economy", "register", "daily", "weekly", "work", "beg", "fish", "hunt", "mine", "quests",
+  "bank", "deposit", "withdraw", "give", "loan", "repay", "credit", "statement", "interest",
+  "dailyshop", "buydaily", "blackmarket", "buyblack", "items", "auction", "bid", "auctions", "trade",
+  "business", "properties", "buyprop", "sellprop", "insure",
+  "stocks", "buystock", "sellstock", "portfolio", "treasury",
+  "date", "accept", "love", "gift", "trip", "engage", "propose", "marry", "relationship", "divorce",
+  "jointdeposit", "jointwithdraw", "jointbalance", "jointpay", "jointsettings", "jointassets", "approve", "deny",
+  "family", "havechild", "adopt", "beneficiary", "retire", "legacy", "teamup",
+  "steal", "mug", "blackmail", "confirm", "court", "verdict", "wanted", "crimeprofile", "crimehistory",
+  "top", "networth", "economyweather", "news", "npc", "vibe", "p", "bal", "certificate",
+  "search", "edprofile", "username", "optout", "ecoadmin",
 ];
 
 const ORDER_INDEX = new Map(MENU_ORDER.map((name, i) => [name, i]));

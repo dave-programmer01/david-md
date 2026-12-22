@@ -24,6 +24,7 @@ const { handleParticipantsUpdate, handleGroupsUpdate } = require("./src/handlers
 const { handleCall } = require("./src/handlers/call");
 const { rehydrateSchedules } = require("./src/utils/schedule");
 const { startAutoMute } = require("./src/utils/automute");
+const economy = require("./src/economy/world");
 const font = require("./src/lib/font");
 
 // Single-flight guard + backoff. The old version called startBot() on a fixed
@@ -162,6 +163,7 @@ async function startBot() {
       await rehydrateSchedules(sock);
       startAutoMute(sock);
       startHeartbeat();
+      economy.start();
       require("./src/utils/ytcheck").reportYouTubeSupport().catch(() => {});
       require("./src/utils/ytprobe").probe().catch(() => {});
       console.log("👂 Listening…\n");

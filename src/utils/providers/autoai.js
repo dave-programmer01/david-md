@@ -42,6 +42,11 @@ const history = new LRU({ max: 200, ttl: 60 * 60_000 });
 // call itself. The owner can still run them by typing them.
 const BLOCKED = new Set(["autoai", "restart", "reboot", "update", "pupdate"]);
 
+// The economy is typed-only as well. Its names are everyday words, so "give me
+// a joke" or "love this" would otherwise fire a command, and an AI should not
+// be the one spending somebody's coins or ending their marriage.
+const offLimits = (cmd) => BLOCKED.has(cmd.name) || cmd.category === "Economy";
+
 // How much of a command's chat output the AI gets told about. Enough to react
 // to ("the group has 42 members"), not enough for `.menu` to swamp the reply.
 const OUTPUT_LIMIT = 1200;
@@ -70,7 +75,7 @@ const normalize = (text) =>
     .filter(Boolean);
 
 /** Every command the AI is allowed to reach. */
-const usable = () => registry.list().filter((c) => !c.hidden && !BLOCKED.has(c.name));
+const usable = () => registry.list().filter((c) => !c.hidden && !offLimits(c));
 
 /**
  * Commands worth putting in front of Meta AI for this message.
@@ -107,7 +112,7 @@ function explicitMatch(text) {
   const [first, ...rest] = trimmed.split(/\s+/);
   if (!first) return null;
   const cmd = registry.resolve(first.toLowerCase().replace(/[^a-z0-9]/g, ""));
-  if (!cmd || BLOCKED.has(cmd.name)) return null;
+  if (!cmd || offLimits(cmd)) return null;
   return { name: cmd.name, args: rest.join(" ") };
 }
 
@@ -143,12 +148,11 @@ function search(query) {
  */
 async function execute(parent, name, argString) {
   const key = String(name || "").replace(/^[^a-z0-9]+/i, "").toLowerCase();
-  if (BLOCKED.has(key)) {
-    return { ok: false, text: `"${key}" can't be run this way — tell the user to type ${parent.prefix}${key} themselves.` };
-  }
-
   const command = registry.resolve(key);
   if (!command) return { ok: false, text: `There is no command called "${key}".` };
+  if (offLimits(command)) {
+    return { ok: false, text: `"${key}" can't be run this way — tell the user to type ${parent.prefix}${key} themselves.` };
+  }
 
   const { buildContext } = require("../../lib/ctx");
   const { checkPermission } = require("../../handlers/message");

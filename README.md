@@ -1,7 +1,7 @@
 # David-MD
 
-A multi-purpose WhatsApp bot with **166 commands** — stickers, group moderation,
-downloads, media editing and more. Deploy your own copy in a couple of minutes.
+A multi-purpose WhatsApp bot with **254 commands** — stickers, group moderation,
+downloads, media editing, a full community economy game and more. Deploy your own copy in a couple of minutes.
 
 ---
 
@@ -178,6 +178,25 @@ Make the bot an **admin** and it can moderate:
 .mute 30              lock the group for 30 minutes
 ```
 
+### Community economy
+
+A multiplayer game for your groups: jobs, banking, a stock market, businesses,
+property, auctions, relationships, families, teams, and (pretend) crime with
+player juries. Balances follow each player across every group the bot is in.
+
+```
+.mode public          let everyone play — the bot is owner-only by default
+.economy              every economy command, by section
+.register <username>  how each player joins
+.ecoadmin stats       owner tools: stats, give, take, level, reset
+```
+
+Rename it with `ECONOMY_NAME` in `config.js`.
+
+Balances live in `data/`, next to your settings. On a host that wipes its disk
+(Heroku, or Railway without a volume) set up the database or volume described
+above first, or everyone's progress is lost on the next restart.
+
 ---
 
 ## Troubleshooting
@@ -233,7 +252,8 @@ command works without one.
 ## Development
 
 ```bash
-npm run check     # loads all 166 commands, validates the registry, renders the menu
+npm run check     # loads all 254 commands, validates the registry, renders the menu
+npm run test:economy   # plays through the whole economy, then fuzzes it
 ```
 
 Commands live in `src/commands/<category>/`. A file exports one command or an
@@ -243,7 +263,7 @@ array of them:
 module.exports = {
   name: "hello",
   aliases: ["hi"],
-  category: "Utility",         // one of the 12 menu categories
+  category: "Utility",         // one of the 13 menu categories
   desc: "Say hello",
   usage: ".hello",
   permission: "public",        // public | group | admin | botAdmin | sudo | owner

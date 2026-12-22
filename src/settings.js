@@ -34,6 +34,7 @@ const settings = {
   OWNER_NUMBER: String(pick("OWNER_NUMBER", "")).replace(/[^0-9]/g, ""),
   OWNER_NAME: pick("OWNER_NAME", "David"),
   BOT_NAME: pick("BOT_NAME", "David-md"),
+  ECONOMY_NAME: pick("ECONOMY_NAME", "Gooniverse Economy"),
   PREFIX: pick("PREFIX", "."),
   MODE: String(pick("MODE", "private")).toLowerCase() === "public" ? "public" : "private",
 

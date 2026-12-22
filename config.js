@@ -44,6 +44,9 @@ const OWNER_NAME = "David";
 // What your bot calls itself.
 const BOT_NAME = "David-md";
 
+// The name of the community economy game (.economy).
+const ECONOMY_NAME = "Gooniverse Economy";
+
 // ─── BEHAVIOUR ─────────────────────────────────────────────────────────
 
 // The character you type before every command.  "." means you type ".ping"
@@ -93,6 +96,7 @@ module.exports = {
   OWNER_NUMBER,
   OWNER_NAME,
   BOT_NAME,
+  ECONOMY_NAME,
   PREFIX,
   MODE,
   REJECT_CALLS,

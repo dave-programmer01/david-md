@@ -9,7 +9,8 @@
   "scripts": {
     "start": "node index.js",
     "check": "node scripts/check.js",
-    "sweep": "node scripts/sweep.js"
+    "sweep": "node scripts/sweep.js",
+    "test:economy": "node scripts/economy-test.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.68.0",

@@ -1,0 +1,211 @@
+/**
+ * Static catalogue for the economy: every item, property, business kind,
+ * stock, team project and trip. Prices here are the base; the world layer
+ * (src/economy/world.js) applies the day's market swing and the weather.
+ */
+
+const CURRENCY = "₲";
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+
+// kind: tool | consumable | gift | ring | collectible | black
+const ITEMS = {
+  // Tools — owning one is enough, they never wear out.
+  rod: { name: "Fishing Rod", emoji: "🎣", price: 2500, kind: "tool", desc: "+50% from .fish and better rare catches" },
+  bow: { name: "Hunting Bow", emoji: "🏹", price: 2500, kind: "tool", desc: "+50% from .hunt and better rare finds" },
+  pickaxe: { name: "Pickaxe", emoji: "⛏️", price: 3000, kind: "tool", desc: "+50% from .mine and better rare finds" },
+  laptop: { name: "Laptop", emoji: "💻", price: 6000, kind: "tool", desc: "+25% from .work" },
+
+  // Consumables — `.items use <name>`, or used up automatically.
+  coffee: { name: "Coffee", emoji: "☕", price: 400, kind: "consumable", desc: "Use it to reset your .work cooldown" },
+  energy: { name: "Energy Drink", emoji: "⚡", price: 900, kind: "consumable", desc: "Use it to reset fish, hunt and mine cooldowns" },
+  clover: { name: "Lucky Clover", emoji: "🍀", price: 1500, kind: "consumable", desc: "Use it to double your next .daily" },
+  padlock: { name: "Padlock", emoji: "🔒", price: 2000, kind: "consumable", desc: "Blocks the next steal or mug on you (automatic)" },
+  bodyguard: { name: "Bodyguard", emoji: "🕴️", price: 8000, kind: "consumable", desc: "Use it for 24h of protection from all crime" },
+
+  // Gifts — `.gift @partner <item>` raises the love meter.
+  rose: { name: "Rose", emoji: "🌹", price: 300, kind: "gift", love: 3, desc: "A classic. +3 love" },
+  chocolate: { name: "Chocolates", emoji: "🍫", price: 600, kind: "gift", love: 5, desc: "+5 love" },
+  teddy: { name: "Teddy Bear", emoji: "🧸", price: 1200, kind: "gift", love: 8, desc: "+8 love" },
+  perfume: { name: "Perfume", emoji: "🌸", price: 3000, kind: "gift", love: 14, desc: "+14 love" },
+  necklace: { name: "Necklace", emoji: "📿", price: 9000, kind: "gift", love: 25, desc: "+25 love" },
+  ring: { name: "Engagement Ring", emoji: "💍", price: 15000, kind: "ring", desc: "Needed to .propose" },
+
+  // Collectibles — only from fish/hunt/mine. Sell them or put them up for auction.
+  pearl: { name: "Pearl", emoji: "🦪", price: 4000, kind: "collectible", desc: "Found while fishing" },
+  goldfish: { name: "Golden Fish", emoji: "🐠", price: 7000, kind: "collectible", desc: "A very lucky catch" },
+  pelt: { name: "Silver Fox Pelt", emoji: "🦊", price: 3500, kind: "collectible", desc: "Found while hunting" },
+  antler: { name: "Royal Antlers", emoji: "🦌", price: 6000, kind: "collectible", desc: "A rare hunting trophy" },
+  diamond: { name: "Diamond", emoji: "💎", price: 12000, kind: "collectible", desc: "Found while mining" },
+  fossil: { name: "Fossil", emoji: "🦴", price: 5000, kind: "collectible", desc: "Dug up while mining" },
+
+  // Black market — game crime props.
+  lockpick: { name: "Lockpick", emoji: "🗝️", price: 3000, kind: "black", desc: "+20% success on your next .steal (automatic)" },
+  mask: { name: "Ski Mask", emoji: "🥷", price: 4500, kind: "black", desc: "+20% success on your next .mug (automatic)" },
+  dirt: { name: "Dirt File", emoji: "🗂️", price: 6000, kind: "black", desc: "Required for .blackmail (used up)" },
+  fakeid: { name: "Fake ID", emoji: "🪪", price: 5000, kind: "black", desc: "Use it to drop your wanted level by 2 stars" },
+  lawyer: { name: "Lawyer's Card", emoji: "⚖️", price: 7000, kind: "black", desc: "Swings your next court case your way (automatic)" },
+  burner: { name: "Burner Phone", emoji: "📱", price: 2500, kind: "black", desc: "Halves the heat from your next crime (automatic)" },
+};
+
+const SHOP_POOL = ["rod", "bow", "pickaxe", "laptop", "coffee", "energy", "clover", "padlock", "bodyguard", "rose", "chocolate", "teddy", "perfume", "necklace"];
+const BLACK_POOL = ["lockpick", "mask", "dirt", "fakeid", "lawyer", "burner"];
+
+// rent is per day, paid out with .daily
+const PROPERTIES = {
+  shack: { name: "Beach Shack", emoji: "🛖", price: 15000, rent: 250 },
+  apartment: { name: "City Apartment", emoji: "🏢", price: 45000, rent: 700 },
+  house: { name: "Family House", emoji: "🏡", price: 120000, rent: 1800 },
+  villa: { name: "Hillside Villa", emoji: "🏰", price: 400000, rent: 5600 },
+  penthouse: { name: "Sky Penthouse", emoji: "🌆", price: 1000000, rent: 13000 },
+  island: { name: "Private Island", emoji: "🏝️", price: 5000000, rent: 60000 },
+};
+
+// income and wage are per hour
+const BUSINESSES = {
+  lemonade: { name: "Lemonade Stand", emoji: "🍋", cost: 5000, income: 60, wage: 6, staff: 2 },
+  foodtruck: { name: "Food Truck", emoji: "🚚", cost: 25000, income: 260, wage: 26, staff: 4 },
+  cafe: { name: "Café", emoji: "☕", cost: 80000, income: 750, wage: 75, staff: 6 },
+  gym: { name: "Gym", emoji: "🏋️", cost: 200000, income: 1700, wage: 170, staff: 8 },
+  studio: { name: "Tech Studio", emoji: "💻", cost: 600000, income: 4500, wage: 450, staff: 10 },
+  factory: { name: "Factory", emoji: "🏭", cost: 2000000, income: 13000, wage: 1300, staff: 15 },
+};
+
+// vol is the per-tick (30 min) volatility. Prices drift back toward base, so
+// holdings are capped — otherwise "buy the dip" would print unlimited money.
+const MAX_SHARES = 10_000;
+const STOCKS = {
+  GOON: { name: "Gooniverse Corp", base: 100, vol: 0.02 },
+  BRGR: { name: "Burger Barn", base: 40, vol: 0.018 },
+  BYTE: { name: "Bytecraft", base: 250, vol: 0.03 },
+  LEAF: { name: "Greenleaf Farms", base: 60, vol: 0.015 },
+  MOON: { name: "Moonshot Rockets", base: 15, vol: 0.06 },
+  KOPE: { name: "Kopecoin", base: 5, vol: 0.09 },
+};
+
+// perk keys: work, gather, business, interest, daily (fractions), members (extra slots)
+const PROJECTS = {
+  clubhouse: { name: "Clubhouse", emoji: "🏠", cost: 50000, hours: 6, perk: { work: 0.05 }, desc: "+5% from .work for every member" },
+  dock: { name: "Fishing Dock", emoji: "⚓", cost: 80000, hours: 8, perk: { gather: 0.1 }, desc: "+10% from fish, hunt and mine" },
+  billboard: { name: "Billboard", emoji: "🪧", cost: 120000, hours: 12, perk: { business: 0.05 }, desc: "+5% business income for members" },
+  vault: { name: "Team Vault", emoji: "🏦", cost: 200000, hours: 24, perk: { interest: 0.25 }, desc: "+25% bank interest for members" },
+  hq: { name: "Headquarters", emoji: "🏢", cost: 500000, hours: 48, perk: { work: 0.1, members: 10 }, desc: "+10% .work and 10 more member slots" },
+  stadium: { name: "Stadium", emoji: "🏟️", cost: 2000000, hours: 72, perk: { daily: 0.2 }, desc: "+20% from .daily for every member" },
+};
+
+const TRIPS = {
+  picnic: { name: "Picnic in the Park", emoji: "🧺", cost: 800, love: 5 },
+  beach: { name: "Beach Weekend", emoji: "🏖️", cost: 4000, love: 10 },
+  mountains: { name: "Mountain Cabin", emoji: "🏔️", cost: 9000, love: 16 },
+  paris: { name: "Paris Getaway", emoji: "🗼", cost: 20000, love: 24 },
+  safari: { name: "Safari Adventure", emoji: "🦁", cost: 45000, love: 32 },
+  space: { name: "Orbital Hotel", emoji: "🚀", cost: 250000, love: 60 },
+};
+
+// weight is out of 100; income scales earnings, prices scales shop prices,
+// drift nudges stocks per tick, interest scales bank and loan rates.
+const WEATHERS = [
+  { id: "stable", name: "Stable", emoji: "🌤️", weight: 33, income: 1, prices: 1, drift: 0.001, interest: 1, desc: "Business as usual." },
+  { id: "boom", name: "Boom", emoji: "☀️", weight: 20, income: 1.25, prices: 1.1, drift: 0.008, interest: 1, desc: "+25% income everywhere, stocks drift up, shops a little pricier." },
+  { id: "recession", name: "Recession", emoji: "🌧️", weight: 15, income: 0.8, prices: 0.85, drift: -0.009, interest: 0.8, desc: "−20% income, stocks slide, but shops are on sale." },
+  { id: "inflation", name: "Inflation", emoji: "🔥", weight: 12, income: 1.05, prices: 1.3, drift: 0.003, interest: 1.5, desc: "Shops +30%, bank interest and loan fees ×1.5." },
+  { id: "storm", name: "Storm", emoji: "⛈️", weight: 10, income: 0.9, prices: 1, drift: -0.004, interest: 1, desc: "Uninsured properties can be damaged. −10% income." },
+  { id: "goldrush", name: "Gold Rush", emoji: "🪙", weight: 10, income: 1, prices: 1, drift: 0.002, interest: 1, mining: 2, desc: "Mining pays double." },
+];
+
+const JOBS = [
+  "delivered pizzas across town", "fixed a neighbour's Wi-Fi", "walked six very energetic dogs",
+  "worked a double shift at the diner", "tutored a kid in maths", "designed a logo for a startup",
+  "drove for a ride-share app", "stacked shelves at the supermarket", "repaired a leaky roof",
+  "DJ'd a wedding", "edited a YouTuber's video", "washed cars in the rain", "coded a landing page",
+  "babysat twins", "painted a mural downtown", "sold lemonade like a legend", "fixed someone's printer (somehow)",
+  "moderated a chaotic group chat", "assembled IKEA furniture for a stranger", "photographed a birthday party",
+];
+
+const BEG_DONORS = [
+  "A kind grandma", "A passing tourist", "Some guy in a suit", "A street musician", "A confused pigeon",
+  "Your old teacher", "A billionaire on a scooter", "A sleepy security guard", "A food-truck owner",
+];
+
+// Gather tables: coins min/max per catch, weight out of the table's total.
+const GATHER = {
+  fish: {
+    verb: "went fishing", tool: "rod", rare: ["pearl", "goldfish"],
+    table: [
+      { name: "an old boot", emoji: "🥾", min: 0, max: 15, weight: 8 },
+      { name: "a sardine", emoji: "🐟", min: 60, max: 140, weight: 35 },
+      { name: "a salmon", emoji: "🍣", min: 150, max: 300, weight: 28 },
+      { name: "a tuna", emoji: "🐟", min: 300, max: 550, weight: 18 },
+      { name: "a swordfish", emoji: "🗡️", min: 600, max: 1000, weight: 8 },
+      { name: "a shark (it was not happy)", emoji: "🦈", min: 1100, max: 1800, weight: 3 },
+    ],
+  },
+  hunt: {
+    verb: "went hunting", tool: "bow", rare: ["pelt", "antler"],
+    table: [
+      { name: "absolutely nothing", emoji: "🍃", min: 0, max: 10, weight: 10 },
+      { name: "a rabbit", emoji: "🐇", min: 70, max: 150, weight: 34 },
+      { name: "a pheasant", emoji: "🐦", min: 140, max: 280, weight: 26 },
+      { name: "a wild boar", emoji: "🐗", min: 300, max: 560, weight: 18 },
+      { name: "a deer", emoji: "🦌", min: 550, max: 950, weight: 9 },
+      { name: "a bear (you ran)", emoji: "🐻", min: 1000, max: 1700, weight: 3 },
+    ],
+  },
+  mine: {
+    verb: "went mining", tool: "pickaxe", rare: ["diamond", "fossil"],
+    table: [
+      { name: "a pile of gravel", emoji: "🪨", min: 0, max: 20, weight: 10 },
+      { name: "coal", emoji: "⚫", min: 70, max: 140, weight: 34 },
+      { name: "iron ore", emoji: "🔩", min: 150, max: 290, weight: 26 },
+      { name: "silver", emoji: "🥈", min: 300, max: 560, weight: 18 },
+      { name: "gold", emoji: "🥇", min: 600, max: 1000, weight: 9 },
+      { name: "a ruby", emoji: "🔴", min: 1100, max: 1800, weight: 3 },
+    ],
+  },
+};
+
+const QUESTS = [
+  { id: "work", text: "Work {n} times", n: [2, 4], reward: [700, 1200] },
+  { id: "fish", text: "Go fishing {n} times", n: [1, 3], reward: [500, 900] },
+  { id: "hunt", text: "Go hunting {n} times", n: [1, 3], reward: [500, 900] },
+  { id: "mine", text: "Go mining {n} times", n: [1, 3], reward: [500, 900] },
+  { id: "beg", text: "Beg {n} times", n: [2, 4], reward: [300, 600] },
+  { id: "deposit", text: "Deposit {n} into the bank", n: [1000, 5000], money: true, reward: [400, 800] },
+  { id: "give", text: "Send coins to another player", n: [1, 1], reward: [400, 700] },
+  { id: "buy", text: "Buy {n} item(s) from a shop", n: [1, 2], reward: [400, 800] },
+  { id: "earn", text: "Earn {n} from any job", n: [2000, 6000], money: true, reward: [800, 1500] },
+  { id: "npc", text: "Talk to {n} NPC(s)", n: [1, 2], reward: [300, 600] },
+];
+
+// The day's personal vibe. Effects are fractions applied to that activity.
+const VIBES = [
+  { name: "Grindset", emoji: "💼", effect: { work: 0.15 }, desc: "+15% from .work" },
+  { name: "Outdoorsy", emoji: "🌲", effect: { gather: 0.15 }, desc: "+15% from fish, hunt and mine" },
+  { name: "Lucky", emoji: "🍀", effect: { crime: 0.1 }, desc: "+10% crime success" },
+  { name: "Romantic", emoji: "💘", effect: { love: 0.5 }, desc: "Love gains ×1.5" },
+  { name: "Sleepy", emoji: "😴", effect: { work: -0.1 }, desc: "−10% from .work. Maybe nap?" },
+  { name: "Zen", emoji: "🧘", effect: {}, desc: "No buffs, no worries." },
+  { name: "Main Character", emoji: "🎬", effect: { work: 0.05, gather: 0.05, crime: 0.05 }, desc: "+5% to work, gathering and crime" },
+  { name: "Cursed", emoji: "🪦", effect: { crime: -0.15 }, desc: "−15% crime success. Stay home." },
+  { name: "Generous", emoji: "🤲", effect: { daily: 0.1 }, desc: "+10% from .daily" },
+];
+
+const NPCS = [
+  { name: "Old Fisherman Joe", emoji: "🎣" }, { name: "Madame Zora", emoji: "🔮" },
+  { name: "Banker Bob", emoji: "🏦" }, { name: "Shady Steve", emoji: "🕶️" },
+  { name: "Granny Mae", emoji: "👵" }, { name: "Captain Rex", emoji: "🏴‍☠️" },
+  { name: "Professor Quill", emoji: "🎓" }, { name: "DJ Bassline", emoji: "🎧" },
+];
+
+const NAMES = [
+  "Ava", "Leo", "Mia", "Noah", "Zara", "Eli", "Luna", "Kai", "Nia", "Omar", "Ivy", "Ezra", "Ruby", "Theo",
+  "Ama", "Tobi", "Sade", "Femi", "Ada", "Chidi", "Kemi", "Jude", "Lola", "Max", "Sam", "Rio", "Yara", "Nova",
+];
+
+module.exports = {
+  CURRENCY, MIN, HOUR, DAY,
+  ITEMS, SHOP_POOL, BLACK_POOL, PROPERTIES, BUSINESSES, STOCKS, MAX_SHARES, PROJECTS, TRIPS,
+  WEATHERS, JOBS, BEG_DONORS, GATHER, QUESTS, VIBES, NPCS, NAMES,
+};
