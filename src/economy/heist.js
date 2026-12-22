@@ -14,13 +14,15 @@ const LOBBY_MS = 3 * MIN;    // long enough to go shopping
 const COOLDOWN = DAY;        // for everyone who took part
 const MIN_CREW = 2;
 
-const BASE = 0.05;
-const PER_MEMBER = 0.04;
-const MAX_MEMBERS = 0.24;
-const PER_GUN = 0.02;
-const MAX_GUNS = 0.1;
-const GETAWAY = 0.05;
-const MAX_ODDS = 0.8;
+// Two people with empty pockets get a coin toss, so a small or broke group can
+// still play. Everything else only ever adds to that.
+const BASE = 0.5;
+const PER_EXTRA = 0.03;      // for each person beyond the first two
+const MAX_EXTRA = 0.12;
+const PER_GUN = 0.01;
+const MAX_GUNS = 0.05;
+const GETAWAY = 0.03;
+const MAX_ODDS = 0.9;
 
 const SUPPLIES = Object.keys(ITEMS).filter((id) => ITEMS[id].kind === "supply");
 const ownsKind = (u, kind) => Object.keys(u.inv).some((id) => ITEMS[id]?.kind === kind);
@@ -35,7 +37,7 @@ function prepare(crew) {
   const armed = crew.filter((u) => ownsKind(u, "weapon")).length;
   const car = crew.some((u) => ownsKind(u, "vehicle"));
   const odds = Math.min(MAX_ODDS,
-    BASE + Math.min(MAX_MEMBERS, PER_MEMBER * (crew.length - 1)) + Math.min(MAX_GUNS, PER_GUN * armed) + (car ? GETAWAY : 0) +
+    BASE + Math.min(MAX_EXTRA, PER_EXTRA * Math.max(0, crew.length - MIN_CREW)) + Math.min(MAX_GUNS, PER_GUN * armed) + (car ? GETAWAY : 0) +
     SUPPLIES.reduce((sum, id) => sum + (supplies[id] ? ITEMS[id].boost : 0), 0));
   return { supplies, armed, car, odds };
 }

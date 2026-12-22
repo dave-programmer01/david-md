@@ -642,11 +642,11 @@ test("bank heist: supplies, split, jail, bail, one a day", async () => {
   await patch(dan, (u) => { u.xp = 0; });
   has(await say(dan, ".heist"), /level 3/);
   const start = await say(cat, ".heist");
-  has(start, /BANK HEIST!.*₲500,000.*❌ 🛠️ Power Drill \+8% — \*\.buy drill\*.*success: \*5%\*.*starts in \*3m\*/s);
+  has(start, /BANK HEIST!.*₲500,000.*❌ 🛠️ Power Drill \+4% — \*\.buy drill\*.*success: \*50%\*.*starts in \*3m\*/s);
   has(await say(cat, ".heist go"), /at least 2/);
   has(await say(cat, ".rob {ann}"), /bank heist is being planned/);
   has(await say(dan, ".join"), /level 3/);
-  has(await say(eve, ".join"), /is in!.*success: \*9%\*/s);
+  has(await say(eve, ".join"), /is in!.*success: \*50%\*/s);
   has(await say(eve, ".join"), /already in the crew/);
   has(await say(eve, ".rob {ann}", { chat: LID_GROUP }), /already in a crew/);
   has(await say(eve, ".heist", { chat: LID_GROUP }), /already in a crew/);
@@ -660,10 +660,10 @@ test("bank heist: supplies, split, jail, bail, one a day", async () => {
   await say(cat, ".buy drill");
   await say(ann, ".buy thermite");
   await patch(ann, (u) => { u.inv.pistol = 1; u.inv.scooter = 1; });
-  has(await say(cat, ".heist"), /✅ 🧨 Thermite _\(\w+\)_.*✅ 🚗 Getaway car.*Armed: 1.*success: \*60%\*/s);
+  has(await say(cat, ".heist"), /✅ 🧨 Thermite _\(\w+\)_.*✅ 🚗 Getaway car.*Armed: 1.*success: \*77%\*/s);
   let before = await wallets();
   skip(3 * MIN + 1000);
-  await withDice(0.59, async () => core.runAfters(await core.exclusive(world.runTick)));
+  await withDice(0.76, async () => core.runAfters(await core.exclusive(world.runTick)));
   has(outbox.at(-1).text, /VAULT IS EMPTY.*₲166,666\* each.*Used up/s);
   let after = await wallets();
   assert.deepStrictEqual(after.map((n, i) => n - before[i]), [166_666, 0, 166_666, 0, 166_666]);

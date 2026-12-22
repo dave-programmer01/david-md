@@ -68,11 +68,11 @@ const ITEMS = {
 
   // Heist supplies — always in stock. A crew needs one of each between them,
   // and `boost` is added to their chance of cracking the vault.
-  radio: { name: "Walkie-Talkies", emoji: "📻", price: 3000, kind: "supply", boost: 0.04 },
-  blueprints: { name: "Blueprints", emoji: "🗺️", price: 5000, kind: "supply", boost: 0.06 },
-  drill: { name: "Power Drill", emoji: "🛠️", price: 8000, kind: "supply", boost: 0.08 },
-  hackkit: { name: "Hacking Kit", emoji: "📟", price: 12000, kind: "supply", boost: 0.1 },
-  thermite: { name: "Thermite", emoji: "🧨", price: 15000, kind: "supply", boost: 0.12 },
+  radio: { name: "Walkie-Talkies", emoji: "📻", price: 3000, kind: "supply", boost: 0.02 },
+  blueprints: { name: "Blueprints", emoji: "🗺️", price: 5000, kind: "supply", boost: 0.03 },
+  drill: { name: "Power Drill", emoji: "🛠️", price: 8000, kind: "supply", boost: 0.04 },
+  hackkit: { name: "Hacking Kit", emoji: "📟", price: 12000, kind: "supply", boost: 0.05 },
+  thermite: { name: "Thermite", emoji: "🧨", price: 15000, kind: "supply", boost: 0.06 },
 };
 
 const points = (n) => `${Math.round(n * 100)}%`;
