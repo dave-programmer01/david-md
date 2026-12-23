@@ -34,7 +34,6 @@ async function buyProperty(E, { type, isJoint }) {
   if (me.props.length >= MAX_PROPS) fail(`❌ You can own ${MAX_PROPS} properties at most.`);
   core.take(me, cost, `Bought ${p.name}`);
   me.props.push(newProp(type, cost, E.now));
-  core.gainXp(E, me, 60);
   if (cost >= 400_000) await core.news(E.tx, `${p.emoji} ${me.username} bought a ${p.name}!`);
   return `🔑 The ${p.emoji} *${p.name}* is yours for *${money(cost)}*!\nIt pays ${money(p.rent)} rent a day with your *${E.p}daily*.\n_Protect it from storms: ${E.p}insure ${me.props.length}_`;
 }

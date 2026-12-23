@@ -3,11 +3,10 @@ const core = require("../../economy/core");
 const world = require("../../economy/world");
 const pending = require("../../economy/pending");
 const joint = require("../../economy/joint");
-const { MIN, HOUR, DAY, ITEMS } = require("../../economy/data");
+const { MIN, DAY, ITEMS, CRIME_LEVEL: BLACK_LEVEL } = require("../../economy/data");
 
 const { C, fail, money } = core;
 
-const BLACK_LEVEL = 3;
 const SELL_RATE = 0.4;
 const TRADE_TTL = 3 * MIN;
 
@@ -233,73 +232,34 @@ module.exports = [
 
   define({
     name: "auction",
-    desc: "Put an item up for auction",
-    usage: ".auction <item> <starting bid> [hours]",
+    desc: "Auction an item to the bidders — rich, poor or nobody at all",
+    usage: ".auction <item>",
     run: async (E) => {
       const { me, tx } = E;
-      const auctions = (await tx.get(C.WORLD, "auctions")) || {};
-
-      if ((E.args[0] || "").toLowerCase() === "cancel") {
-        const a = core.own(auctions, String(E.args[1] || "").replace("#", ""));
-        if (!a || a.seller !== me.id) fail("❌ You have no auction with that number.");
-        if (a.top) fail("❌ Someone already bid — it has to run its course.");
-        delete auctions[a.id];
-        core.addItem(me, a.item, a.qty);
-        return `✅ Auction #${a.id} cancelled. ${core.itemLabel(a.item, a.qty)} is back in your bag.`;
-      }
-
       const words = [...E.args];
-      const numbers = [];
-      while (words.length > 1 && numbers.length < 2 && /^\d/.test(words[words.length - 1])) numbers.unshift(words.pop());
+      const priced = words.length > 1 && /^\d/.test(words[words.length - 1]);
+      while (words.length > 1 && /^\d/.test(words[words.length - 1])) words.pop();
       const id = core.findItem(words.join(" "));
-      const start = core.parseAmount(numbers[0]);
-      if (!id || start === null) {
-        return `🔨 *Auctions*\n\n*${E.p}auction <item> <starting bid> [hours]*\ne.g. ${E.p}auction diamond 8000 12\n*${E.p}auction cancel <number>* — before anyone bids\n\n_1–48 hours (default 12). 5% fee on sales. See ${E.p}auctions_`;
+      if (!id) {
+        return (
+          `🔨 *Auctions*\n\n*${E.p}auction <item>* — e.g. ${E.p}auction diamond\n\n` +
+          `Our bidders take a look, and a minute later you find out who bought it:\n` +
+          `🤑 *A rich one* pays more than it's worth — up to 180%\n🥲 *A poor one* pays 20–50%\n🦗 *Nobody* — you get it back\n\n` +
+          `_Want a sure thing? ${E.p}items sell pays 40%. To deal with a real player: ${E.p}trade_`
+        );
       }
-      const hours = numbers[1] ? Number(numbers[1]) : 12;
-      if (!Number.isInteger(hours) || hours < 1 || hours > 48) fail("❌ Auctions run for 1 to 48 hours.");
+      const auctions = (await tx.get(C.WORLD, "auctions")) || {};
       if (Object.values(auctions).filter((a) => a.seller === me.id).length >= 3) fail("❌ You already have 3 auctions running.");
       if (!core.takeItem(me, id)) fail(`❌ You don't have a ${ITEMS[id].name}.`);
 
-      const a = { id: await world.nextId(tx), seller: me.id, item: id, qty: 1, start, top: null, ends: E.now + hours * HOUR, chat: E.ctx.chat };
+      const a = { id: await world.nextId(tx), npc: true, seller: me.id, item: id, qty: 1, ends: E.now + world.AUCTION_MS, chat: E.ctx.chat };
       auctions[a.id] = a;
       tx.set(C.WORLD, "auctions", auctions);
+      tx.after(() => world.wakeIn(world.AUCTION_MS + 500));
       return (
-        `🔨 *Auction #${a.id}*\n\n${E.at(me)} is selling ${core.itemLabel(id)}\n` +
-        `Starting bid: *${money(start)}*\nEnds in: *${core.dur(hours * HOUR)}*\n\nBid with *${E.p}bid ${a.id} ${start}*`
-      );
-    },
-  }),
-
-  define({
-    name: "bid",
-    desc: "Bid on an auction",
-    usage: ".bid <auction number> <amount>",
-    run: async (E) => {
-      const { me, tx } = E;
-      const auctions = (await tx.get(C.WORLD, "auctions")) || {};
-      const a = core.own(auctions, String(E.args[0] || "").replace("#", ""));
-      if (!a) fail(`Which auction? *${E.p}bid <number> <amount>*\nSee *${E.p}auctions*`);
-      if (a.seller === me.id) fail("❌ You can't bid on your own auction.");
-      if (a.top?.by === me.id) fail("✅ You're already the highest bidder.");
-      const min = a.top ? Math.max(a.top.amount + 1, Math.ceil(a.top.amount * 1.05)) : a.start;
-      const amount = core.needAmount(E.args[1] || String(min), me.wallet, `${E.p}bid ${a.id} ${min}`, "bid");
-      if (amount < min) fail(`❌ The next bid has to be at least *${money(min)}*.`);
-
-      core.take(me, amount, `Bid on auction #${a.id}`, { spent: false });
-      let outbid = "";
-      const previous = a.top && (await tx.get(C.USERS, a.top.by));
-      if (previous) {
-        core.give(previous, a.top.amount, `Outbid on auction #${a.id}`, { earned: false });
-        outbid = `\n${E.at(previous)}, you've been outbid — your ${money(a.top.amount)} is back.`;
-      }
-      a.top = { by: me.id, amount };
-      // A last-second bid buys everyone else a fair chance to answer it.
-      const extended = a.ends - E.now < 2 * MIN;
-      if (extended) a.ends = E.now + 2 * MIN;
-      return (
-        `🔨 ${E.at(me)} bids *${money(amount)}* on ${core.itemLabel(a.item, a.qty)} (#${a.id})!${outbid}\n` +
-        `⏳ ${core.dur(a.ends - E.now)} left${extended ? " _(extended)_" : ""}`
+        `🔨 *Going under the hammer!*\n\n${E.at(me)} is auctioning ${core.itemLabel(id)}, worth *${money(ITEMS[id].price)}*.\n` +
+        `The bidders are taking a look… find out in *${core.dur(world.AUCTION_MS)}*. 🤞` +
+        (priced ? "\n\n_The bidders decide the price now, so I ignored the number._" : "")
       );
     },
   }),
@@ -311,15 +271,15 @@ module.exports = [
     guest: true,
     run: async (E) => {
       const list = Object.values((await E.tx.get(C.WORLD, "auctions")) || {}).sort((a, b) => a.ends - b.ends);
-      if (!list.length) return `🔨 No auctions right now. Start one with *${E.p}auction <item> <bid>*`;
+      if (!list.length) return `🔨 No auctions right now. Start one with *${E.p}auction <item>*`;
       const lines = [];
       for (const a of list.slice(0, 15)) {
         const seller = await E.tx.get(C.USERS, a.seller);
         lines.push(
-          `*#${a.id}* ${core.itemLabel(a.item, a.qty)} — ${a.top ? `top bid *${money(a.top.amount)}*` : `starts at *${money(a.start)}*`}\n` +
+          `${core.itemLabel(a.item, a.qty)} — worth *${money(ITEMS[a.item].price * a.qty)}*${a.top ? `, top bid *${money(a.top.amount)}*` : ""}\n` +
           `     by ${seller?.username || "?"} · ${core.dur(a.ends - E.now)} left`);
       }
-      return `🔨 *Auctions* (${list.length})\n\n${lines.join("\n")}\n\nBid with *${E.p}bid <number> <amount>*`;
+      return `🔨 *Auctions* (${list.length})\n\n${lines.join("\n")}`;
     },
   }),
 

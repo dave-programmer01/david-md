@@ -3,7 +3,7 @@ const core = require("./core");
 const robbery = require("./robbery");
 const heist = require("./heist");
 const {
-  MIN, HOUR, DAY, ITEMS, SHOP_POOL, BLACK_POOL, PROPERTIES, BUSINESSES, STOCKS, PROJECTS, WEATHERS,
+  MIN, HOUR, DAY, ITEMS, SHOP_POOL, BLACK_POOL, PROPERTIES, BUSINESSES, STOCKS, PROJECTS, WEATHERS, BIDDERS,
 } = require("./data");
 
 const { C, money, seeded, weighted } = core;
@@ -11,7 +11,8 @@ const { C, money, seeded, weighted } = core;
 const WEATHER_MS = 6 * HOUR;
 const BLACK_MS = 6 * HOUR;
 const STOCK_MS = 30 * MIN;
-const AUCTION_FEE = 0.05;
+const AUCTION_MS = MIN;
+const AUCTION_FEE = 0.05; // only on the old player-to-player auctions
 
 const slot = (now, size) => Math.floor(now / size);
 const untilNext = (now, size) => size - (now % size);
@@ -186,6 +187,28 @@ async function nextId(tx) {
 }
 
 // ── Auctions ─────────────────────────────────────────────────────────────
+/** One of the regulars buys it, for a lot or for a little — or nobody does. */
+async function sellToBidder(tx, a, seller, label) {
+  const who = `@${core.numberOf(seller.jid)}`;
+  const say = (text) => tx.after(() => core.notify(a.chat, text, [seller.jid]));
+  const bidder = weighted(BIDDERS);
+  if (bidder.kind === "none") {
+    core.addItem(seller, a.item, a.qty);
+    return say(`🔨 *No takers.* 🦗\n\nNobody in the room wanted ${who}'s ${label}, so it's back in their bag. Try again any time.`);
+  }
+
+  const { name, emoji, how } = core.pick(bidder.who);
+  const value = ITEMS[a.item].price * a.qty;
+  const [min, max] = bidder.pays;
+  const paid = core.give(seller, Math.max(1, value * (min + Math.random() * (max - min))), `Auctioned ${ITEMS[a.item].name}`, { earned: false });
+  const share = Math.round((paid / value) * 100);
+  if (bidder.kind === "poor") {
+    return say(`🔨 *Sold…* 🥲\n\n${emoji} *${name}* ${how} and got ${who}'s ${label} for *${money(paid)}*.\n_That's ${share}% of what it's worth. Better luck next time!_`);
+  }
+  await core.news(tx, `🤑 ${name} paid ${money(paid)} for ${seller.username}'s ${ITEMS[a.item].name}.`);
+  return say(`🔨 *SOLD TO A RICH BIDDER!* 🤑\n\n${emoji} *${name}* ${how} and paid ${who} *${money(paid)}* for the ${label}!\n_That's ${share}% of what it's worth._`);
+}
+
 async function settleAuctions(tx, now) {
   const auctions = await tx.get(C.WORLD, "auctions");
   if (!auctions) return;
@@ -196,6 +219,12 @@ async function settleAuctions(tx, now) {
     const winner = a.top ? await tx.get(C.USERS, a.top.by) : null;
     const label = core.itemLabel(a.item, a.qty);
 
+    if (a.npc) {
+      if (seller) await sellToBidder(tx, a, seller, label);
+      continue;
+    }
+
+    // Auctions from when players bid against each other finish on those terms.
     if (winner) {
       core.addItem(winner, a.item, a.qty);
       const fee = Math.ceil(a.top.amount * AUCTION_FEE);
@@ -397,7 +426,7 @@ function wakeIn(ms) {
 }
 
 module.exports = {
-  WEATHER_MS, BLACK_MS, STOCK_MS, AUCTION_FEE, slot, untilNext,
+  WEATHER_MS, BLACK_MS, STOCK_MS, AUCTION_MS, AUCTION_FEE, slot, untilNext,
   weatherAt, forecast, dailyShop, blackMarket, alwaysStocked,
   listPrice, propertyValue, rentPerDay, collectRent, applyStorms,
   teamPerks, teamValue, bizState, wageOwed, netWorth,

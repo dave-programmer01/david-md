@@ -114,8 +114,8 @@ async function checkBooks() {
 
   for (const u of Object.values(users)) {
     const who = u.username;
-    for (const key of ["wallet", "bank", "interest", "xp"]) if (u[key] < 0) problems.push(`${who}.${key} is ${u[key]}`);
-    for (const key of ["wallet", "bank"]) if (!Number.isInteger(u[key])) problems.push(`${who}.${key} not whole: ${u[key]}`);
+    for (const key of ["wallet", "bank", "interest", "uses"]) if (u[key] < 0) problems.push(`${who}.${key} is ${u[key]}`);
+    for (const key of ["wallet", "bank", "uses"]) if (!Number.isInteger(u[key])) problems.push(`${who}.${key} not whole: ${u[key]}`);
     for (const [id, n] of Object.entries(u.inv)) if (!ITEMS[id] || n < 1 || !Number.isInteger(n)) problems.push(`${who} has ${n} ${id}`);
     for (const [t, h] of Object.entries(u.stocks)) if (h.shares < 1 || h.cost < 0) problems.push(`${who} holds ${h.shares} ${t} at cost ${h.cost}`);
     if (u.crime.heat < 0 || u.crime.heat > 5) problems.push(`${who} heat ${u.crime.heat}`);
@@ -250,7 +250,7 @@ test("daily, weekly, work: payouts, cooldowns, streak", async () => {
 });
 
 test("bank: deposit cap, interest, statement", async () => {
-  await patch(bob, (u) => { u.wallet = 100_000; u.bank = 0; u.xp = 0; });
+  await patch(bob, (u) => { u.wallet = 100_000; u.bank = 0; u.uses = 0; });
   has(await say(bob, ".personaldeposit all"), /₲25,000.*fills your bank/s);
   has(await say(bob, ".withdraw 5k"), /₲5,000/);
   skip(2 * DAY);
@@ -274,7 +274,7 @@ test("loan: limit, repayment, and overdue collection", async () => {
 });
 
 test("shop, items and trades", async () => {
-  await patch(ann, (u) => { u.wallet = 500_000; u.xp = 5000; });
+  await patch(ann, (u) => { u.wallet = 500_000; u.uses = 500; });
   has(await say(ann, ".dailyshop"), /Engagement Ring/);
   has(await say(ann, ".buydaily ring"), /Bought/);
   has(await say(ann, ".buydaily 99"), /isn't on the shelf/);
@@ -289,23 +289,48 @@ test("shop, items and trades", async () => {
   has(await say(ann, ".trade {bob} 1 for 999999"), /doesn't have/);
 });
 
-test("auction: escrow, outbid refund, settlement on the timer", async () => {
-  has(await say(ann, ".auction diamond 1000 1"), /Auction #/);
-  assert.strictEqual((await acc(ann)).inv.diamond, undefined);
-  const id = Object.keys(await db.raw().get(C.WORLD, "auctions"))[0];
-  await patch(cat, (u) => { u.wallet = 5000; });
-  await patch(dan, (u) => { u.wallet = 5000; });
-  has(await say(cat, `.bid ${id} 500`), /at least/);
-  has(await say(cat, `.bid ${id} 1000`), /bids/);
-  has(await say(dan, `.bid ${id} 2000`), /outbid/);
-  assert.strictEqual((await acc(cat)).wallet, 5000);
-  const sellerBefore = (await acc(ann)).wallet;
-  skip(2 * HOUR);
-  store.sock = sock;
-  await core.runAfters(await core.exclusive(world.runTick));
-  has(outbox.at(-1).text, /Sold!/);
-  assert.strictEqual((await acc(dan)).inv.diamond, 1);
-  assert.strictEqual((await acc(ann)).wallet, sellerBefore + 1900);
+test("auction: a rich bidder, a poor one, or nobody", async () => {
+  const { BIDDERS } = require("../src/economy/data");
+  const hammer = (dice) => withDice(dice, async () => core.runAfters(await core.exclusive(world.runTick)));
+  const sell = async (dice) => {
+    await patch(ann, (u) => { u.inv = { diamond: 1 }; u.wallet = 0; });
+    has(await say(ann, ".auction diamond"), /auctioning 💎 Diamond, worth \*₲12,000\*/);
+    assert.strictEqual((await acc(ann)).inv.diamond, undefined);
+    has(await say(ann, ".auctions"), /Diamond — worth/);
+    skip(61_000);
+    await hammer(dice);
+    return outbox.at(-1).text;
+  };
+  has(await sell(0.1), /RICH BIDDER.*₲15,120.*126% of what it's worth/s);
+  assert.strictEqual((await acc(ann)).wallet, 15_120);
+  has(await sell(0.5), /Sold….*₲4,200.*35% of what it's worth/s);
+  assert.strictEqual((await acc(ann)).wallet, 4200);
+  has(await sell(0.9), /No takers/);
+  assert.deepStrictEqual([(await acc(ann)).wallet, (await acc(ann)).inv], [0, { diamond: 1 }]);
+  assert.deepStrictEqual(await db.raw().get(C.WORLD, "auctions"), {});
+  has(await say(ann, ".auction"), /rich one.*poor one.*Nobody/s);
+  has(await say(ann, ".auction diamond 8000 12"), /ignored the number/);
+  has(await say(ann, ".auction diamond"), /don't have a Diamond/);
+  skip(61_000);
+  await hammer(0.9);
+
+  // Buying from the shop at its very cheapest to auction it must lose on average.
+  const sales = BIDDERS.filter((b) => b.pays);
+  const average = sales.reduce((sum, b) => sum + (b.weight * (b.pays[0] + b.pays[1])) / 2, 0) / sales.reduce((sum, b) => sum + b.weight, 0);
+  assert.ok(average > 0.45 && average < 0.8 * 0.85, `an auction sale averages ${average}`);
+});
+
+test("auctions from before still finish between the players", async () => {
+  const [seller, bidder] = [await acc(ann), await acc(dan)];
+  const old = (id, top) => ({ id, seller: seller.id, item: "diamond", qty: 1, start: 1000, top, ends: Date.now() + 1000, chat: GROUP });
+  await patch(dan, (u) => { u.inv = {}; });
+  await patch(ann, (u) => { u.inv = {}; u.wallet = 0; });
+  await db.raw().set(C.WORLD, "auctions", { 901: old("901", { by: bidder.id, amount: 2000 }), 902: old("902", null) });
+  has(await say(cat, ".auctions"), /top bid \*₲2,000\*/);
+  skip(2000);
+  await withDice(0.5, async () => core.runAfters(await core.exclusive(world.runTick)));
+  // The winner gets the item for their bid; the one nobody bid on goes back, not to a bot.
+  assert.deepStrictEqual([(await acc(dan)).inv, (await acc(ann)).inv, (await acc(ann)).wallet], [{ diamond: 1 }, { diamond: 1 }, 1900]);
 });
 
 test("business: create, hire a player, payroll, upgrade, close", async () => {
@@ -466,10 +491,10 @@ test("teams: create, invite, fund, build, promote, leave", async () => {
 });
 
 test("crime: protection, success, failure, court", async () => {
-  await patch(eve, (u) => { u.xp = 5000; u.wallet = 50_000; u.crime.heat = 0; });
-  await patch(dan, (u) => { u.xp = 0; u.wallet = 40_000; });
+  await patch(eve, (u) => { u.uses = 500; u.wallet = 50_000; u.crime.heat = 0; });
+  await patch(dan, (u) => { u.uses = 0; u.wallet = 40_000; });
   has(await say(eve, ".steal {dan}"), /still protected/);
-  await patch(dan, (u) => { u.xp = 5000; u.inv = { padlock: 1 }; });
+  await patch(dan, (u) => { u.uses = 500; u.inv = { padlock: 1 }; });
   has(await say(eve, ".confirm"), /haven't planned/);
   has(await say(eve, ".steal {dan}"), /Chance of success/);
   has(await say(eve, ".confirm"), /padlock held/);
@@ -581,7 +606,7 @@ test("robbery: the car limits the crew, the loot is split, nothing is minted", a
   const crew = [cat, dan, eve];
   const ready = async (car) => {
     for (const p of [...crew, ann]) await patch(p, (u) => {
-      Object.assign(u, { xp: 5000, wallet: 10_000, bank: 0, cd: {}, inv: {}, effects: {}, bj: undefined, interest: 0, quests: null });
+      Object.assign(u, { uses: 500, wallet: 10_000, bank: 0, cd: {}, inv: {}, effects: {}, bj: undefined, interest: 0, quests: null });
       u.crime.heat = 0;
       u.crime.claims = {};
     });
@@ -671,7 +696,7 @@ test("bank heist: supplies, split, jail, bail, one a day", async () => {
   const everyone = [ann, bob, cat, dan, eve];
   const ready = async () => {
     for (const p of everyone) await patch(p, (u) => {
-      Object.assign(u, { xp: 5000, wallet: 50_000, bank: 0, cd: {}, inv: {}, effects: {}, quests: null });
+      Object.assign(u, { uses: 500, wallet: 50_000, bank: 0, cd: {}, inv: {}, effects: {}, quests: null });
       u.crime.heat = 0;
       delete u.jail;
     });
@@ -680,7 +705,7 @@ test("bank heist: supplies, split, jail, bail, one a day", async () => {
 
   await ready();
   has(await say(cat, ".supplies"), /Walkie-Talkies.*Blueprints.*Power Drill.*Hacking Kit.*Thermite/s);
-  await patch(dan, (u) => { u.xp = 0; });
+  await patch(dan, (u) => { u.uses = 0; });
   has(await say(dan, ".heist"), /level 3/);
   const start = await say(cat, ".heist");
   has(start, /BANK HEIST!.*₲500,000.*❌ 🛠️ Power Drill \+4% — \*\.buy drill\*.*success: \*50%\*.*starts in \*3m\*/s);
@@ -790,8 +815,28 @@ test("retire: child heir, reset, legacy bonus", async () => {
   has(await say(ann, ".retire"), /Zed — that's who you'll play as/);
   has(await say(ann, ".retire confirm"), /You are now \*Zed\*/);
   const u = await acc(ann);
-  assert.ok(u.wallet > 1_900_000 && u.xp === 0 && u.legacy.gen === 2 && u.legacy.points > 60);
+  assert.ok(u.wallet > 1_900_000 && u.uses <= 1 && u.legacy.gen === 2 && u.legacy.points > 60);
   assert.strictEqual((await couple(ann)).children.length, 0);
+});
+
+test("levels: one every 50 commands, announced, and old XP levels carry over", async () => {
+  await patch(cat, (u) => { u.uses = 98; u.cd = {}; u.wallet = 1000; delete u.jail; });
+  assert.ok(!/LEVEL UP/.test(await say(cat, ".bal"))); // 99
+  assert.ok(!/LEVEL UP/.test(await say(cat, ".flip 5"))); // a refusal doesn't count
+  assert.strictEqual((await acc(cat)).uses, 99);
+  has(await say(cat, ".vibe"), /vibe today.*\n---\n🎉 \*LEVEL UP!\* @\d+ is now \*level 3\*!\n💰 Bonus: \*₲450\*\n🔓 Crime, heists.*Pizza Delivery\* — \*\.job delivery\*/s);
+  assert.deepStrictEqual(outbox.at(-1).mentions, [cat.pn]);
+  assert.deepStrictEqual([(await acc(cat)).uses, (await acc(cat)).wallet], [100, 1450]);
+  has(await say(cat, ".p"), /Level 3 .* 0\/50 commands/);
+  has(await say(cat, ".top level"), /cat\* — level 3 _\(1\/50\)_/);
+
+  // Somebody from before: level 10 and halfway to 11 stays exactly that.
+  for (const [xp, lvl, uses] of [[0, 1, 0], [49, 1, 49], [50, 2, 50], [199, 2, 99], [200, 3, 100], [4050, 10, 450], [4525, 10, 475], [4999, 10, 499]]) {
+    assert.deepStrictEqual([core.level({ xp }), core.usesOf({ xp })], [lvl, uses], `${xp} XP`);
+  }
+  await patch(cat, (u) => { delete u.uses; u.xp = 4525; });
+  has(await say(cat, ".p"), /Level 10 .* 25\/50/);
+  assert.deepStrictEqual([(await acc(cat)).uses, (await acc(cat)).xp], [476, undefined]);
 });
 
 test("a command that fails halfway changes nothing", async () => {
@@ -838,7 +883,7 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
     () => `${pick(["steal", "mug", "blackmail", "court", "give", "jointpay"])} ${pick(["{ann}", "{bob}", "{cat}", "{dan}", "{eve}"])} ${pick(["100", "5k", "all"])}`,
     () => `verdict ${pick(["guilty", "innocent"])}`, () => `business ${pick(["create cafe Beans", "create lemonade Z", "hire", "hire {bob}", "hire {cat}", "fund half", "payroll", "upgrade", "collect", "fire 1", "close confirm", "quit"])}`,
     () => `teamup ${pick(["create Alpha", "create Beta", "invite {ann}", "invite {bob}", "invite {eve}", "accept", "fund half", "build clubhouse", "withdraw 5k", "promote {bob}", "promote {bob} leader", "kick {eve}", "leave", "leave confirm", "settings open on", "accept Alpha"])}`,
-    () => `auction ${pick(Object.keys(ITEMS))} ${pick(["1", "500", "5k"])} 1`, () => `bid ${1 + Math.floor(realRandom() * 60)} ${pick(["", "1k", "10k", "all"])}`,
+    () => `auction ${pick(Object.keys(ITEMS))}`, () => `auction ${pick(Object.keys(ITEMS))} ${pick(["", "500"])}`,
     () => `trade ${pick(["{ann}", "{bob}", "{cat}"])} ${pick(["100", "rose", "2 coffee"])} for ${pick(["50", "ring", "nothing"])}`, () => "trade accept",
     () => `buystock ${pick(Object.keys(STOCKS))} ${pick(["1", "50", "max"])}`, () => `sellstock ${pick(Object.keys(STOCKS))} ${pick(["1", "all"])}`,
     () => pick(["loan 5k", "repay all", "deposit all", "withdraw all", "daily", "weekly", "work", "work", `job ${1 + Math.floor(realRandom() * 15)}`, "fish", "hunt", "mine", "npc", "interest", "buydaily 1", "buydaily ring", "buyblack 1 2", "treasury buy 5k", "treasury redeem", "register", "buyprop shack", "sellprop 1", "insure 1"]),
@@ -873,7 +918,7 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
     }
     if (a === b) return;
     for (const p of [a, b]) if (await acc(p)) await patch(p, (u) => {
-      u.inv.ring = 1; u.inv.dirt = 1; u.wallet += 80_000; u.bank += 10_000; u.created = 0; u.xp = Math.max(u.xp, 500);
+      u.inv.ring = 1; u.inv.dirt = 1; u.wallet += 80_000; u.bank += 10_000; u.created = 0; u.uses = Math.max(u.uses, 150);
       u.inv.sedan = 1;
       delete u.cd.robbed;
       delete u.jail;
@@ -892,7 +937,7 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
     const who = pick(people);
     if (i % 40 === 0) for (const p of people) if (await acc(p)) await patch(p, (u) => {
       u.wallet += 60_000;
-      u.xp += 300;
+      u.uses += 20;
       const item = pick(Object.keys(ITEMS));
       u.inv[item] = (u.inv[item] || 0) + 2;
     });
@@ -920,6 +965,7 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
   await db.set("ownerNumber", "15550000000");
   store.botStartTimestamp = Date.now();
   store.isConnected = true;
+  store.sock = sock;
   metaCache.ttl = 0;
 
   let failed = 0;

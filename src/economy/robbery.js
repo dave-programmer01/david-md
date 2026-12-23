@@ -102,7 +102,6 @@ async function launch(tx, h, now) {
       u.crime.stolen += share;
       target.crime.claims[u.id] = { kind: "armed robbery", amount: share, at: now };
       crime.record(u, `Got ${money(share)} from robbing ${target.username}`);
-      core.gainXp({}, u, 25);
     }
     if (loot >= 20_000) await core.news(tx, `🚨 ${leader.username}'s crew robbed ${target.username} of ${money(loot)}.`);
     return {

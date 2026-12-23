@@ -1,5 +1,5 @@
 const core = require("./core");
-const { MIN, HOUR, DAY } = require("./data");
+const { MIN, HOUR, DAY, CRIME_LEVEL: MIN_LEVEL } = require("./data");
 
 const { fail } = core;
 
@@ -7,7 +7,6 @@ const { fail } = core;
  * Rules every crime shares, whether it's one pickpocket or a car full of them.
  * All of this is a game between registered players over play money.
  */
-const MIN_LEVEL = 3;
 const SAME_TARGET = 6 * HOUR;
 
 // Jail is where a failed bank heist ends. `user.jail` is when they get out.

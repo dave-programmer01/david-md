@@ -4,7 +4,7 @@ const world = require("../../economy/world");
 const social = require("../../economy/social");
 const S = require("../../settings");
 const { identitiesOf } = require("../../lib/ctx");
-const { MIN, HOUR, DAY, NPCS, STOCKS, BUSINESSES, ITEMS } = require("../../economy/data");
+const { MIN, HOUR, DAY, NPCS, STOCKS, BUSINESSES, ITEMS, COMMANDS_PER_LEVEL } = require("../../economy/data");
 
 const { C, fail, money, pick, rand } = core;
 
@@ -53,7 +53,7 @@ const BOARDS = {
   },
   async level(E) {
     const { list } = await allUsers(E);
-    return board("⭐ *Highest levels*", list.map((u) => ({ id: u.id, name: u.username, value: u.xp })), (r) => `level ${core.levelFor(r.value)} _(${r.value.toLocaleString("en-US")} XP)_`, isMe(E));
+    return board("⭐ *Highest levels*", list.map((u) => ({ id: u.id, name: u.username, value: core.usesOf(u), u })), (r) => `level ${core.level(r.u)} _(${core.levelProgress(r.u)}/${COMMANDS_PER_LEVEL})_`, isMe(E));
   },
   async business(E) {
     const { list } = await allUsers(E);
@@ -92,9 +92,8 @@ const ENCOUNTERS = [
     core.addItem(E.me, id);
     return `"I have no use for this any more." You got ${core.itemLabel(id)}!`;
   } },
-  { weight: 18, run: async (E) => {
-    core.gainXp(E, E.me, 35);
-    return `They tell you their entire life story. You feel wiser. *+35 XP*`;
+  { weight: 18, run: async (E, n) => {
+    return `They tell you their entire life story, then thank you for listening. *+${money(core.earn(E, E.me, rand(200, 500), `Listening to ${n.name}`))}*`;
   } },
   { weight: 15, run: async (E) => {
     const s = await world.state(E.tx);
@@ -204,8 +203,7 @@ module.exports = [
       const partner = c && (await social.partnerOf(E, c, u));
       const team = await social.team(E, u);
       const lvl = core.level(u);
-      const from = core.xpFor(lvl);
-      const to = core.xpFor(lvl + 1);
+      const done = core.levelProgress(u);
       const { total } = world.netWorth(u, await world.state(E.tx), c, E.now);
       const wealth = Object.values(await E.tx.scan(C.USERS));
       const couples = await E.tx.scan(C.COUPLES);
@@ -214,7 +212,7 @@ module.exports = [
       return (
         `╭═══〘 ${u.emoji} *${u.username}* 〙═══⊷❍\n` + (u.bio ? `┃ _${u.bio}_\n` : "") + `┃\n` +
         [
-          `⭐ Level ${lvl}  ${core.bar(u.xp - from, to - from, 8)}  ${u.xp - from}/${to - from} XP`,
+          `⭐ Level ${lvl}  ${core.bar(done, COMMANDS_PER_LEVEL, 8)}  ${done}/${COMMANDS_PER_LEVEL} commands`,
           `💎 Net worth *${money(total)}*  _(#${rank} of ${wealth.length})_`,
           `👛 ${money(u.wallet)}  ·  🏦 ${money(u.bank)}`,
           partner ? `${social.STAGES[c.stage].emoji} ${social.STAGES[c.stage].label} with *${partner.username}*` : "💔 Single",

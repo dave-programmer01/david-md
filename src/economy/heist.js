@@ -66,7 +66,6 @@ async function launch(tx, h, now) {
       u.crime.success += 1;
       u.crime.stolen += share;
       crime.record(u, `Robbed the bank and got away with ${money(share)}`);
-      core.gainXp({}, u, 50);
     } else {
       u.jail = now + crime.JAIL_MS;
       u.crime.caught += 1;

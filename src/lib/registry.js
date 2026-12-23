@@ -59,7 +59,7 @@ const MENU_ORDER = [
   "economy", "register", "daily", "weekly", "job", "work", "beg", "fish", "hunt", "mine", "quests",
   "blackjack", "hit", "stand", "double", "flip",
   "bank", "deposit", "withdraw", "give", "loan", "repay", "credit", "statement", "interest",
-  "dailyshop", "buydaily", "cars", "weapons", "supplies", "blackmarket", "buyblack", "items", "auction", "bid", "auctions", "trade",
+  "dailyshop", "buydaily", "cars", "weapons", "supplies", "blackmarket", "buyblack", "items", "auction", "auctions", "trade",
   "business", "properties", "buyprop", "sellprop", "insure",
   "stocks", "buystock", "sellstock", "portfolio", "treasury",
   "date", "accept", "love", "kiss", "makelove", "gift", "trip", "engage", "propose", "marry", "relationship", "divorce",

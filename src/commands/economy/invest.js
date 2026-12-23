@@ -154,7 +154,6 @@ module.exports = [
       holding.shares += shares;
       holding.cost += base + fee;
       me.stocks[t] = holding;
-      core.gainXp(E, me, 5);
       return `📈 Bought *${shares.toLocaleString("en-US")} ${t}* at ${price(st.price)} for *${money(base + fee)}*.\nYou hold ${holding.shares.toLocaleString("en-US")} — average ${price(holding.cost / holding.shares)}.`;
     },
   }),

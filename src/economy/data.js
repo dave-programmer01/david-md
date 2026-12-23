@@ -169,6 +169,15 @@ const JOBS = {
   moviestar: { name: "Movie Star", emoji: "🎬", level: 40, pay: [300, 2400], did: ["did your own stunts", "cried on cue for nine takes", "walked the red carpet"] },
 };
 
+const COMMANDS_PER_LEVEL = 50;
+const CRIME_LEVEL = 3;
+const RETIRE_LEVEL = 20;
+/** What a level opens up besides jobs, for the level-up message. */
+const UNLOCKS = {
+  [CRIME_LEVEL]: "Crime, heists and the black market",
+  [RETIRE_LEVEL]: "Retirement, and a new generation",
+};
+
 const BEG_DONORS = [
   "A kind grandma", "A passing tourist", "Some guy in a suit", "A street musician", "A confused pigeon",
   "Your old teacher", "A billionaire on a scooter", "A sleepy security guard", "A food-truck owner",
@@ -244,6 +253,28 @@ const NPCS = [
   { name: "Professor Quill", emoji: "🎓" }, { name: "DJ Bassline", emoji: "🎧" },
 ];
 
+// Who turns up when something is auctioned. `pays` is a share of the item's
+// price. An unsold item comes back and can be tried again, so what matters is
+// the average of an actual sale: it has to stay under the cheapest shop price
+// (about 68%), or buying to auction would print money.
+const BIDDERS = [
+  { kind: "rich", weight: 15, pays: [1.2, 1.8], who: [
+    { name: "Baron Von Moneybags", emoji: "🎩", how: "didn't even look at the price" },
+    { name: "Lady Diamante", emoji: "👑", how: "bought it to match the yacht" },
+    { name: "Crypto Chad", emoji: "🕶️", how: "sold one coin and won the room" },
+    { name: "Tech Billionaire Ellie", emoji: "🚀", how: "wanted one for every house" },
+    { name: "Sir Reginald Goldsworth", emoji: "🧐", how: "outbid himself twice" },
+  ] },
+  { kind: "poor", weight: 60, pays: [0.2, 0.5], who: [
+    { name: "Broke Barry", emoji: "🥲", how: "counted out every last coin" },
+    { name: "Student Sam", emoji: "🎒", how: "gave up lunch for a month" },
+    { name: "Coupon Cathy", emoji: "🎟️", how: "asked if there was a discount" },
+    { name: "Couch Carl", emoji: "🛋️", how: "found the money behind the cushions" },
+    { name: "Penny-Pincher Pat", emoji: "🪙", how: "smashed open a piggy bank" },
+  ] },
+  { kind: "none", weight: 25 },
+];
+
 const NAMES = [
   "Ava", "Leo", "Mia", "Noah", "Zara", "Eli", "Luna", "Kai", "Nia", "Omar", "Ivy", "Ezra", "Ruby", "Theo",
   "Ama", "Tobi", "Sade", "Femi", "Ada", "Chidi", "Kemi", "Jude", "Lola", "Max", "Sam", "Rio", "Yara", "Nova",
@@ -252,5 +283,5 @@ const NAMES = [
 module.exports = {
   CURRENCY, MIN, HOUR, DAY,
   ITEMS, SHOP_POOL, BLACK_POOL, PROPERTIES, BUSINESSES, STOCKS, MAX_SHARES, PROJECTS, TRIPS,
-  WEATHERS, JOBS, BEG_DONORS, GATHER, QUESTS, VIBES, NPCS, NAMES,
+  WEATHERS, JOBS, COMMANDS_PER_LEVEL, CRIME_LEVEL, RETIRE_LEVEL, UNLOCKS, BEG_DONORS, GATHER, QUESTS, VIBES, NPCS, BIDDERS, NAMES,
 };

@@ -42,7 +42,6 @@ const SUBS = {
     };
     log(me.business, -kind.cost, "Opened for business");
     await core.news(E.tx, `${kind.emoji} ${me.username} opened *${name}*, a ${kind.name.toLowerCase()}.`);
-    core.gainXp(E, me, 50);
     return (
       `${kind.emoji} *${name}* is open!\n\nIt earns *${money(kind.income)}* an hour — collect at least once a day with *${E.p}business collect*.\n` +
       `Hire staff (*${E.p}business hire*) to earn 25% more each, but keep the business account funded for their wages.`
@@ -88,7 +87,6 @@ const SUBS = {
     biz.earned += s.ready;
     core.give(me, s.ready, `${biz.name} profits`);
     log(biz, s.ready, "Profits collected");
-    core.gainXp(E, me, 12);
     return `💰 Collected *${money(s.ready)}* from *${biz.name}*.` + (s.strike ? `\n✊ _Staff are on strike — run ${E.p}business payroll to get full income back._` : "");
   },
 
@@ -103,7 +101,6 @@ const SUBS = {
     biz.invested += cost;
     biz.level += 1;
     log(biz, -cost, `Upgraded to level ${biz.level}`);
-    core.gainXp(E, E.me, 60);
     return `⬆️ *${biz.name}* is now level *${biz.level}* — 25% more base income!`;
   },
 

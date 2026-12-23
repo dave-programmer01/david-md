@@ -99,7 +99,6 @@ module.exports = [
         user.crime.claims[me.id] = { kind: k.label, amount: loot, at: now };
         record(me, `Got ${money(loot)} from ${user.username} (${k.label})`);
         record(user, `${me.username} took ${money(loot)} (${k.label})`);
-        core.gainXp(E, me, 15);
         if (loot >= 20_000) await core.news(tx, `${k.emoji} ${me.username} got away with ${money(loot)} from ${user.username}.`);
         return (
           `${k.emoji} *It worked!* ${E.at(me)} got away with *${money(loot)}* from ${E.at(user)}.\nWanted level: ${stars(me.crime.heat)}\n\n` +

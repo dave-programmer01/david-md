@@ -3,12 +3,11 @@ const core = require("../../economy/core");
 const world = require("../../economy/world");
 const social = require("../../economy/social");
 const { childName } = require("../../economy/family");
-const { DAY } = require("../../economy/data");
+const { DAY, RETIRE_LEVEL } = require("../../economy/data");
 
 const { C, fail, money } = core;
 
 const ADOPT_COST = 10_000;
-const RETIRE_LEVEL = 20;
 const RETIRE_WORTH = 1_000_000;
 const ESTATE_TAX = 0.1;
 const INHERITANCE = 0.5;
@@ -138,7 +137,7 @@ module.exports = [
       const ancestor = { gen: me.legacy.gen, estate: worth, level: lvl, at: E.now, heir: heir?.username || kid?.name || null };
 
       const fresh = core.newUser(me.id, me.username, me.jid, me.name);
-      for (const key of ["wallet", "bank", "interest", "xp", "loan", "streak", "inv", "effects", "stocks", "bonds", "props", "beneficiary", "quests", "job"]) me[key] = fresh[key];
+      for (const key of ["wallet", "bank", "interest", "uses", "loan", "streak", "inv", "effects", "stocks", "bonds", "props", "beneficiary", "quests", "job"]) me[key] = fresh[key];
       me.cd = { retire: E.now, daily: me.cd.daily || 0, weekly: me.cd.weekly || 0 };
       me.interestAt = E.now;
       me.stormAt = E.now;

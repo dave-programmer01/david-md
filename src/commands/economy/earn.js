@@ -66,7 +66,6 @@ function gather(kind, emoji) {
         lines.push(`_A ${ITEMS[g.tool].name} would earn you 50% more — watch the ${E.p}dailyshop._`);
       }
       core.quest(E, me, kind);
-      core.gainXp(E, me, 10);
       return lines.join("\n");
     },
   });
@@ -107,7 +106,6 @@ module.exports = [
           lines.push(`🏡 Joint rent: +${money(joint)} to your joint account`);
         }
       }
-      core.gainXp(E, me, 40);
       return lines.join("\n");
     },
   }),
@@ -120,7 +118,6 @@ module.exports = [
       const { me } = E;
       core.cooldown(me, "weekly", 7 * DAY, "You've already claimed this week");
       const got = core.give(me, (4000 + core.level(me) * 150) * core.legacyMult(me), "Weekly reward");
-      core.gainXp(E, me, 150);
       return `🎊 *Weekly reward!* +${money(got)}\nBack in 7 days for more.`;
     },
   }),
@@ -161,7 +158,6 @@ module.exports = [
         (1 + (core.has(me, "laptop") ? 0.25 : 0) + (me.effects.coffee > E.now ? COFFEE : 0) + perks.work + core.vibe(me, "work", E.now));
       const got = core.earn(E, me, rand(...job.pay) * mult, `Work: ${job.name}`);
       core.quest(E, me, "work");
-      core.gainXp(E, me, 5);
       return (
         `${job.emoji} *${job.name}* — you ${pick(job.did)} and earned *${money(got)}*.` +
         (weather.income !== 1 ? `\n${weather.emoji} _${weather.name}: ${core.pct(weather.income - 1)} pay_` : "") +
@@ -178,7 +174,6 @@ module.exports = [
       const { me } = E;
       core.cooldown(me, "beg", 3 * MIN, "People are starting to recognise you");
       core.quest(E, me, "beg");
-      core.gainXp(E, me, 3);
       if (chance(0.3)) return `🙅 ${pick(BEG_DONORS)} looked at you and walked away.`;
       const got = core.earn(E, me, rand(20, 150), "Begging");
       return `🥺 ${pick(BEG_DONORS)} gave you *${money(got)}*.`;

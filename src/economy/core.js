@@ -1,7 +1,7 @@
 const db = require("../db");
 const store = require("../store");
 const { numberOf, findParticipant, identitiesOf } = require("../lib/ctx");
-const { CURRENCY, MIN, HOUR, DAY, ITEMS, QUESTS, VIBES } = require("./data");
+const { CURRENCY, MIN, HOUR, DAY, ITEMS, QUESTS, VIBES, JOBS, COMMANDS_PER_LEVEL, UNLOCKS } = require("./data");
 
 // Collections in the same KV store as everything else (files or Postgres).
 const C = {
@@ -206,7 +206,7 @@ function newUser(id, username, jid, name) {
     id, username, jid, ids: [], name: name || username, bio: "", emoji: "👤",
     created: now, seen: now, renamed: 0,
     wallet: 500, bank: 0, interest: 0, interestAt: now,
-    xp: 0, credit: 600, loan: null, loansRepaid: 0, loansLate: 0,
+    uses: 0, credit: 600, loan: null, loansRepaid: 0, loansLate: 0,
     cd: {}, streak: 0, inv: {}, effects: {},
     ledger: [], stats: { earned: 0, spent: 0 }, week: { key: weekKey(now), earned: 0 },
     stocks: {}, bonds: [], props: [], stormAt: now,
@@ -217,9 +217,23 @@ function newUser(id, username, jid, name) {
   };
 }
 
-const levelFor = (xp) => Math.floor(Math.sqrt((xp || 0) / 50)) + 1;
-const xpFor = (level) => 50 * (level - 1) ** 2;
-const level = (u) => levelFor(u.xp);
+// Every COMMANDS_PER_LEVEL commands is a level; `uses` counts them. Accounts from
+// when levels came from XP have no `uses` yet, and start from the level (and the
+// share of the next one) that their XP had earned.
+function usesOf(u) {
+  if (Number.isFinite(u.uses)) return u.uses;
+  const exact = Math.sqrt((u.xp || 0) / 50);
+  const whole = Math.floor(exact);
+  const part = ((u.xp || 0) - 50 * whole ** 2) / (50 * (2 * whole + 1));
+  return whole * COMMANDS_PER_LEVEL + Math.floor(part * COMMANDS_PER_LEVEL);
+}
+const level = (u) => Math.floor(usesOf(u) / COMMANDS_PER_LEVEL) + 1;
+/** How far into the current level someone is, in commands. */
+const levelProgress = (u) => usesOf(u) % COMMANDS_PER_LEVEL;
+function setLevel(u, n) {
+  u.uses = (n - 1) * COMMANDS_PER_LEVEL;
+  delete u.xp;
+}
 const legacyMult = (u) => 1 + (u.legacy?.points || 0) / 100;
 
 /** The account behind this message, learning any new identity it arrives with. */
@@ -398,22 +412,28 @@ function findItem(text) {
 
 const itemLabel = (id, qty = 1) => `${ITEMS[id].emoji} ${ITEMS[id].name}${qty > 1 ? ` ×${qty}` : ""}`;
 
-// ── Cooldowns, XP, quests, vibes ─────────────────────────────────────────
+// ── Cooldowns, levels, quests, vibes ─────────────────────────────────────────
 function cooldown(u, key, ms, message) {
   const left = (u.cd[key] || 0) + ms - Date.now();
   if (left > 0) fail(`⏳ ${message || "Not yet"} — try again in *${dur(left)}*.`);
   u.cd[key] = Date.now();
 }
 
-function gainXp(E, u, amount) {
+/** Count a command toward the next level. Returns the announcement if that was the one. */
+function countCommand(u, p) {
   const before = level(u);
-  u.xp += Math.max(0, Math.round(amount));
-  const after = level(u);
-  if (after > before) {
-    const bonus = after * 150;
-    give(u, bonus, `Level ${after} bonus`);
-    if (u.id === E.me?.id) E.notes.push(`🎉 *Level up!* You're level *${after}* now. Bonus: *${money(bonus)}*`);
-  }
+  u.uses = usesOf(u) + 1;
+  delete u.xp;
+  const now = level(u);
+  if (now === before) return null;
+  const bonus = give(u, now * 150, `Level ${now} bonus`);
+  return [
+    `🎉 *LEVEL UP!* @${numberOf(u.jid)} is now *level ${now}*!`,
+    `💰 Bonus: *${money(bonus)}*`,
+    ...(UNLOCKS[now] ? [`🔓 ${UNLOCKS[now]}`] : []),
+    ...Object.entries(JOBS).filter(([, job]) => job.level === now).map(([id, job]) => `🔓 New job: ${job.emoji} *${job.name}* — *${p}job ${id}*`),
+    `_Next level in ${COMMANDS_PER_LEVEL} commands._`,
+  ].join("\n");
 }
 
 function questsFor(u, now = Date.now()) {
@@ -448,13 +468,11 @@ function quest(E, u, id, amount = 1) {
     q.done = true;
     give(u, q.reward, "Quest reward");
     E.notes.push(`📜 Quest complete — *${questText(q)}*! +${money(q.reward)}`);
-    gainXp(E, u, 40);
   }
   if (!quests.bonus && quests.list.every((q) => q.done)) {
     quests.bonus = true;
     give(u, 1500, "All daily quests done");
     E.notes.push(`🏅 All of today's quests done! Bonus *${money(1500)}*`);
-    gainXp(E, u, 60);
   }
 }
 
@@ -472,10 +490,10 @@ module.exports = {
   C, EcoError, fail, exclusive, Tx, runAfters, notify,
   money, price, pct, dur, ago, parseAmount, needAmount, bar, spark,
   rand, chance, pick, own, seeded, weighted, dayOf, weekKey,
-  newId, newUser, level, levelFor, xpFor, legacyMult,
+  newId, newUser, usesOf, level, levelProgress, setLevel, legacyMult,
   self, byJid, byName, target, needTarget, needOther,
   log, rollWeek, give, take, seize, toTreasury, news, earn,
   has, addItem, takeItem, findItem, itemLabel,
-  cooldown, gainXp, questsFor, questText, quest, vibeOf, vibe,
+  cooldown, countCommand, questsFor, questText, quest, vibeOf, vibe,
   numberOf,
 };

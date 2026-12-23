@@ -109,8 +109,6 @@ const ACCEPT = {
     setStage(E, c, "married");
     c.married = E.now;
     social.addLove(E, c, 15);
-    core.gainXp(E, E.me, 100);
-    core.gainXp(E, from, 100);
     await core.news(E.tx, `💒 ${from.username} and ${E.me.username} got married! 🎉`);
     return `💒 *Just married!* 🎉🎊\n\n${E.at(from)} 💞 ${E.at(E.me)}\n\nGet your *${E.p}certificate*. Fancy starting a family? *${E.p}havechild*`;
   },
@@ -286,7 +284,6 @@ module.exports = [
       core.take(E.me, dest.cost, dest.name);
       const gained = social.addLove(E, c, dest.love);
       c.trips += 1;
-      core.gainXp(E, E.me, 25);
       return `${dest.emoji} ${E.at(E.me)} took ${E.at(partner)} on a *${dest.name}*!\n💗 *+${gained}* love\n${social.loveBar(c)}`;
     },
   }),

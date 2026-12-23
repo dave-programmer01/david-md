@@ -11,7 +11,7 @@ const GUIDE = [
   ["Earn", ".daily .weekly .job then .work · .beg .fish .hunt .mine .quests"],
   ["Bank", ".bank .deposit .withdraw (.personaldeposit/.personalwithdraw) .give @user <amt> (2% fee) .loan .repay .credit .statement .interest"],
   ["Games", ".bj <amt> then .hit .stand .double · .flip <amt> (double or nothing)"],
-  ["Shop", ".dailyshop .buydaily .cars .weapons .blackmarket .buyblack .items .auction .bid .auctions .trade @user"],
+  ["Shop", ".dailyshop .buydaily .cars .weapons .blackmarket .buyblack .items .auction <item> .auctions .trade @user"],
   ["Business", ".business kinds|create|info|fund|collect|upgrade|hire|fire|payroll|statement|close"],
   ["Property", ".properties .buyprop .sellprop .insure"],
   ["Invest", ".stocks .buystock .sellstock .portfolio .treasury"],
@@ -21,6 +21,7 @@ const GUIDE = [
   ["Team", ".teamup (create|invite|accept|fund|balance|withdraw|projects|project|build|assets|promote|settings|leave|top)"],
   ["Crime (game only)", ".steal .mug .blackmail then .confirm · .rob @user [car] then others .join · .heist (₲500k bank job) with .supplies .join .bail · .court .verdict · .wanted .crimeprofile .crimehistory"],
   ["World", ".top [group|weekly|bank|level|business|couples|teams|families] .networth .economyweather .news .npc .vibe .p (your card) .bal (your money) .certificate"],
+  ["Levels", "every 50 commands is a level, with a bonus and new jobs along the way · .p .top level"],
   ["Account", ".register <username> .search @username .edprofile .username .optout"],
 ];
 
@@ -77,7 +78,7 @@ module.exports = [
       if (!n) fail("❌ How much?");
       if (sub === "level") {
         if (n > 1000) fail("❌ Pick a level from 1 to 1000.");
-        user.xp = core.xpFor(n);
+        core.setLevel(user, n);
         return `⭐ ${E.at(user)} is now level *${n}*.`;
       }
       if (sub === "give") core.give(user, n, "From the owner", { earned: false });

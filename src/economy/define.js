@@ -11,6 +11,8 @@ const { numberOf } = require("../lib/ctx");
  * only after the commit and outside the lock, so a slow send never holds up
  * anyone else's command.
  *
+ * Every command that works also counts toward the player's next level.
+ *
  * E: { ctx, tx, me, now, p (prefix), args, at(user) → "@number", notes[] }
  */
 async function execute(ctx, def) {
@@ -58,6 +60,12 @@ async function execute(ctx, def) {
       }
 
       const out = await def.run(E);
+      // Only commands that worked get here: a cooldown or a typo doesn't count.
+      // The account may be gone (.optout) or replaced (.ecoadmin reset) by now.
+      if (E.me && (await tx.get(core.C.USERS, E.me.id)) === E.me) {
+        const levelUp = core.countCommand(E.me, E.p);
+        if (levelUp) tx.after(() => core.notify(ctx.chat, levelUp, [E.me.jid]));
+      }
       await tx.commit();
       afters.push(tx);
       return out;
