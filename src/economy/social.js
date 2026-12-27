@@ -1,8 +1,8 @@
 const core = require("./core");
 const world = require("./world");
-const { MIN, DAY, PROPERTIES } = require("./data");
+const { MIN, DAY, PROPERTIES, BUSINESSES } = require("./data");
 
-const { C } = core;
+const { C, fail } = core;
 
 // ── Couples ──────────────────────────────────────────────────────────────
 const STAGES = {
@@ -120,9 +120,22 @@ async function leaveTeam(E, u) {
 }
 
 // ── Business ─────────────────────────────────────────────────────────────
+const bizLabel = (biz) => `*#${biz.id}* ${BUSINESSES[biz.kind].emoji} *${biz.name}*`;
+
+/** The player's business with this id. Without an id, the only one they have. */
+function ownBusiness(E, id, usage) {
+  const all = core.businessesOf(E.me);
+  if (!all.length) fail(`❌ You don't own a business. See what you could start: *${E.p}business kinds*`);
+  const biz = id === null ? all.length === 1 && all[0] : all.find((b) => b.id === id);
+  if (biz) return biz;
+  return fail(
+    `${id === null ? "🏢 Which business?" : `❌ You don't have a business with id ${id}.`}\n\n${all.map(bizLabel).join("\n")}\n\n` +
+    `Put its id in the command: *${E.p}${usage}*`
+  );
+}
+
 /** Wind up a business. Real staff get their last wages first; returns what's left. */
-async function closeBusiness(E, u) {
-  const biz = u.business;
+async function closeBusiness(E, u, biz) {
   let left = Math.round(biz.invested * 0.4) + biz.treasury;
   for (const s of biz.staff) {
     const worker = s.userId && (await E.tx.get(C.USERS, s.userId));
@@ -132,16 +145,27 @@ async function closeBusiness(E, u) {
     left -= wages;
     worker.employer = null;
   }
-  u.business = null;
+  u.businesses = u.businesses.filter((b) => b.id !== biz.id);
   return left;
 }
 
-async function quitJob(E, u) {
+/** Wind up everything a player owns, for when their account ends or starts over. */
+async function closeAll(E, u) {
+  for (const biz of core.businessesOf(u)) await closeBusiness(E, u, biz);
+}
+
+/** The business a player works at and who owns it, or null. */
+async function workplace(E, u) {
   const boss = await E.tx.get(C.USERS, u.employer);
+  const biz = boss && core.businessesOf(boss).find((b) => b.staff.some((s) => s.userId === u.id));
+  return biz ? { boss, biz } : null;
+}
+
+async function quitJob(E, u) {
+  const job = await workplace(E, u);
   u.employer = null;
-  if (!boss?.business) return null;
-  boss.business.staff = boss.business.staff.filter((s) => s.userId !== u.id);
-  return boss;
+  if (job) job.biz.staff = job.biz.staff.filter((s) => s.userId !== u.id);
+  return job;
 }
 
 const propLabel = (p) => `${PROPERTIES[p.type].emoji} ${PROPERTIES[p.type].name}`;
@@ -149,5 +173,6 @@ const propLabel = (p) => `${PROPERTIES[p.type].emoji} ${PROPERTIES[p.type].name}
 module.exports = {
   COUPLE_CD,
   STAGES, partnerId, jointOpen, couple, partnerOf, needCouple, addLove, loveBar, jointLog, dissolve,
-  childrenOf, hasHome, team, perks, teamLog, leaveTeam, closeBusiness, quitJob, propLabel,
+  childrenOf, hasHome, team, perks, teamLog, leaveTeam, propLabel,
+  bizLabel, ownBusiness, closeBusiness, closeAll, workplace, quitJob,
 };

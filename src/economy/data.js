@@ -108,6 +108,30 @@ const BUSINESSES = {
   factory: { name: "Factory", emoji: "🏭", cost: 2000000, income: 13000, wage: 1300, staff: 15 },
 };
 
+// Teams for .sporty, with how strong they are. The bot plays the matches itself.
+const SPORTS = {
+  football: {
+    name: "Football", emoji: "⚽",
+    teams: {
+      "Real Madrid": 91, "Man City": 90, Liverpool: 89, Arsenal: 89, Barcelona: 89, "Bayern Munich": 88, PSG: 88, "Inter Milan": 86,
+      Chelsea: 85, "Atletico Madrid": 85, Napoli: 83, Dortmund: 82, Juventus: 82, Newcastle: 82, "AC Milan": 81, "Man United": 81,
+      Tottenham: 80, "Aston Villa": 80, Galatasaray: 76, Ajax: 74,
+    },
+  },
+  basketball: {
+    name: "Basketball", emoji: "🏀",
+    teams: {
+      Thunder: 91, Celtics: 89, Nuggets: 89, Cavaliers: 87, Knicks: 86, Timberwolves: 86, Lakers: 85, Warriors: 85, Rockets: 84, Clippers: 83,
+      Bucks: 83, Mavericks: 82, Magic: 82, Heat: 80, "76ers": 80, Grizzlies: 79, Suns: 79, Bulls: 76, Raptors: 75, Nets: 72,
+    },
+  },
+};
+const NICKNAMES = {
+  manutd: "Man United", manchesterunited: "Man United", manchestercity: "Man City", barca: "Barcelona", spurs: "Tottenham", gunners: "Arsenal",
+  bvb: "Dortmund", juve: "Juventus", parissaintgermain: "PSG", gala: "Galatasaray", villa: "Aston Villa",
+  okc: "Thunder", cavs: "Cavaliers", wolves: "Timberwolves", mavs: "Mavericks", sixers: "76ers", philly: "76ers", dubs: "Warriors", gsw: "Warriors",
+};
+
 // vol is the per-tick (30 min) volatility. Prices drift back toward base, so
 // holdings are capped — otherwise "buy the dip" would print unlimited money.
 const MAX_SHARES = 10_000;
@@ -282,6 +306,6 @@ const NAMES = [
 
 module.exports = {
   CURRENCY, MIN, HOUR, DAY,
-  ITEMS, SHOP_POOL, BLACK_POOL, PROPERTIES, BUSINESSES, STOCKS, MAX_SHARES, PROJECTS, TRIPS,
+  ITEMS, SHOP_POOL, BLACK_POOL, PROPERTIES, BUSINESSES, SPORTS, NICKNAMES, STOCKS, MAX_SHARES, PROJECTS, TRIPS,
   WEATHERS, JOBS, COMMANDS_PER_LEVEL, CRIME_LEVEL, RETIRE_LEVEL, UNLOCKS, BEG_DONORS, GATHER, QUESTS, VIBES, NPCS, BIDDERS, NAMES,
 };

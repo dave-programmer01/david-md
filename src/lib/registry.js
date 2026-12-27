@@ -57,7 +57,7 @@ const MENU_ORDER = [
   "react", "edit", "send", "forward",
   // Economy
   "economy", "register", "daily", "weekly", "job", "work", "beg", "fish", "hunt", "mine", "quests",
-  "blackjack", "hit", "stand", "double", "flip",
+  "blackjack", "hit", "stand", "double", "flip", "sporty",
   "bank", "deposit", "withdraw", "give", "loan", "repay", "credit", "statement", "interest",
   "dailyshop", "buydaily", "cars", "weapons", "supplies", "blackmarket", "buyblack", "items", "auction", "auctions", "trade",
   "business", "properties", "buyprop", "sellprop", "insure",

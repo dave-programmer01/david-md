@@ -57,9 +57,9 @@ const BOARDS = {
   },
   async business(E) {
     const { list } = await allUsers(E);
-    const rows = list.filter((u) => u.business).map((u) => ({
-      id: u.id, name: `${BUSINESSES[u.business.kind].emoji} ${u.business.name}`, owner: u.username, value: world.bizState(u.business, E.now).value,
-    }));
+    const rows = list.flatMap((u) => core.businessesOf(u).map((b) => ({
+      id: u.id, name: `${BUSINESSES[b.kind].emoji} ${b.name}`, owner: u.username, value: world.bizState(b, E.now).value,
+    })));
     return board("🏢 *Top businesses*", rows, (r) => `${money(r.value)} _(${r.owner})_`, isMe(E));
   },
   async couples(E) {
@@ -204,6 +204,7 @@ module.exports = [
       const team = await social.team(E, u);
       const lvl = core.level(u);
       const done = core.levelProgress(u);
+      const owns = core.businessesOf(u);
       const { total } = world.netWorth(u, await world.state(E.tx), c, E.now);
       const wealth = Object.values(await E.tx.scan(C.USERS));
       const couples = await E.tx.scan(C.COUPLES);
@@ -217,7 +218,8 @@ module.exports = [
           `👛 ${money(u.wallet)}  ·  🏦 ${money(u.bank)}`,
           partner ? `${social.STAGES[c.stage].emoji} ${social.STAGES[c.stage].label} with *${partner.username}*` : "💔 Single",
           team ? `👥 Team *${team.name}*` : null,
-          u.business ? `${BUSINESSES[u.business.kind].emoji} Owns *${u.business.name}* _(level ${u.business.level})_` : null,
+          owns.length === 1 ? `${BUSINESSES[owns[0].kind].emoji} Owns *${owns[0].name}* _(level ${owns[0].level})_` : null,
+          owns.length > 1 ? `🏢 Owns ${owns.map((b) => `${BUSINESSES[b.kind].emoji} *${b.name}*`).join(", ")}` : null,
           u.legacy.gen > 1 ? `🏛️ Generation ${u.legacy.gen} · +${u.legacy.points}% legacy` : null,
           u.crime.heat ? `🚨 Wanted ${"⭐".repeat(u.crime.heat)}` : null,
           `🔥 Daily streak ${u.streak}`,
@@ -250,12 +252,12 @@ module.exports = [
     name: "certificate",
     aliases: ["cert"],
     desc: "Your marriage, business or citizenship certificate",
-    usage: ".certificate [marriage|business|citizen]",
+    usage: ".certificate [marriage|business [id]|citizen]",
     run: async (E) => {
       const { me } = E;
       const c = await social.couple(E);
       const married = c?.stage === "married";
-      const kind = (E.args[0] || (married ? "marriage" : me.business ? "business" : "citizen")).toLowerCase();
+      const kind = (E.args[0] || (married ? "marriage" : me.businesses.length ? "business" : "citizen")).toLowerCase();
       const date = (t) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
       const frame = (title, lines, no) =>
         `╔══════ ❀•°❀°•❀ ══════╗\n\n        *${title}*\n\n${lines.join("\n")}\n\n_Certificate no. ${no.split("_")[1].toUpperCase()}_\n_${S.ECONOMY_NAME}_\n\n╚══════ ❀•°❀°•❀ ══════╝`;
@@ -268,11 +270,10 @@ module.exports = [
         ], c.id);
       }
       if (kind === "business") {
-        if (!me.business) fail("🏢 You don't own a business.");
-        const b = me.business;
+        const b = social.ownBusiness(E, core.parseId(E.args[1]), "certificate business <id>");
         return frame("🏢 BUSINESS LICENCE", [
           `*${b.name}*`, `${BUSINESSES[b.kind].emoji} ${BUSINESSES[b.kind].name}, level ${b.level}`, "", `Owner: *${me.username}*`, `Trading since *${date(b.at)}*`,
-        ], me.id);
+        ], `${me.id}-${b.id}`);
       }
       return frame("📜 CITIZENSHIP", [
         "This certifies that", "", `${me.emoji} *${me.username}*`, "", `has been a citizen since *${date(me.created)}*`, `Level ${core.level(me)} · Generation ${me.legacy.gen}`,

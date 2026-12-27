@@ -2,6 +2,7 @@ const store = require("../store");
 const core = require("./core");
 const robbery = require("./robbery");
 const heist = require("./heist");
+const sporty = require("./sporty");
 const {
   MIN, HOUR, DAY, ITEMS, SHOP_POOL, BLACK_POOL, PROPERTIES, BUSINESSES, STOCKS, PROJECTS, WEATHERS, BIDDERS,
 } = require("./data");
@@ -128,9 +129,10 @@ function bizState(biz, now, perks = null) {
     // Hours are per person, so someone hired an hour ago isn't owed for the week.
     owed: Math.floor(biz.staff.reduce((sum, s) => sum + wageOwed(biz, s, now), 0)),
     upgradeCost: Math.round(kind.cost * 0.5 * biz.level),
-    value: Math.round(biz.invested * 0.5) + biz.treasury,
+    value: bizValue(biz),
   };
 }
+const bizValue = (biz) => Math.round(biz.invested * 0.5) + biz.treasury;
 const wageOwed = (biz, s, now) => Math.floor(s.wage * Math.min(72, (now - Math.max(biz.payrollAt, s.at)) / HOUR));
 
 // ── Net worth ────────────────────────────────────────────────────────────
@@ -142,7 +144,7 @@ function netWorth(u, state, couple = null, now = Date.now()) {
     Stocks: Math.floor(stocks),
     Bonds: u.bonds.reduce((sum, b) => sum + b.amount, 0),
     Property: u.props.reduce((sum, p) => sum + propertyValue(p, now), 0),
-    Business: u.business ? Math.round(u.business.invested * 0.5) + u.business.treasury : 0,
+    Business: core.businessesOf(u).reduce((sum, b) => sum + bizValue(b), 0),
     Items: Object.entries(u.inv).reduce((sum, [id, n]) => sum + (ITEMS[id] ? Math.floor(ITEMS[id].price * 0.4) * n : 0), 0),
     "Joint share": couple
       ? Math.floor((couple.joint + couple.props.reduce((sum, p) => sum + propertyValue(p, now), 0)) / 2)
@@ -345,6 +347,7 @@ async function tick(tx, now = Date.now()) {
   await closeTrials(tx, now);
   await robbery.settle(tx, now);
   await heist.settle(tx, now);
+  await sporty.settle(tx, now);
 }
 
 async function runTick() {
@@ -407,8 +410,8 @@ async function tickNow() {
   }
 }
 
-// Auctions, trials, robberies and heists have deadlines, and people expect them to end on
-// time even if nobody happens to type a command.
+// Auctions, trials, robberies, heists and matches have deadlines, and people
+// expect them to end on time even if nobody happens to type a command.
 let timer = null;
 function start() {
   if (timer) return;

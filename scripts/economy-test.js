@@ -30,6 +30,7 @@ const { metaCache } = require("../src/lib/ctx");
 const { handleMessageUpsert } = require("../src/handlers/message");
 const world = require("../src/economy/world");
 const core = require("../src/economy/core");
+const sporty = require("../src/economy/sporty");
 const { ITEMS, HOUR, DAY, MIN } = require("../src/economy/data");
 
 const { C } = core;
@@ -126,10 +127,14 @@ async function checkBooks() {
     if (names[who.toLowerCase()] !== u.id) problems.push(`${who} not in name index`);
     if (u.coupleId && ![couples[u.coupleId]?.a, couples[u.coupleId]?.b].includes(u.id)) problems.push(`${who} dangling couple`);
     if (u.teamId && !teams[u.teamId]?.members.includes(u.id)) problems.push(`${who} dangling team`);
-    if (u.employer && !users[u.employer]?.business?.staff.some((s) => s.userId === u.id)) problems.push(`${who} dangling job`);
-    if (u.business) {
-      if (u.business.treasury < 0) problems.push(`${who} business treasury ${u.business.treasury}`);
-      for (const s of u.business.staff) if (s.userId && users[s.userId]?.employer !== u.id) problems.push(`${who} employs a stranger`);
+    const jobs = users[u.employer] ? core.businessesOf(users[u.employer]).flatMap((b) => b.staff).filter((s) => s.userId === u.id).length : 0;
+    if (jobs !== (u.employer ? 1 : 0)) problems.push(`${who} has a boss but ${jobs} jobs there`);
+    const owned = core.businessesOf(u);
+    if (u.business && u.businesses) problems.push(`${who} has both kinds of business record`);
+    if (owned.length > 5 || new Set(owned.map((b) => b.id)).size !== owned.length || owned.some((b) => !(b.id >= 1) || (u.businesses && b.id > u.bizSeq))) problems.push(`${who} business ids ${owned.map((b) => b.id)} of ${u.bizSeq}`);
+    for (const b of owned) {
+      if (b.treasury < 0) problems.push(`${who} business treasury ${b.treasury}`);
+      for (const s of b.staff) if (s.userId && users[s.userId]?.employer !== u.id) problems.push(`${who} employs a stranger`);
     }
   }
   for (const [name, id] of Object.entries(names)) if (!users[id]) problems.push(`name ${name} points nowhere`);
@@ -141,6 +146,12 @@ async function checkBooks() {
     if (t.bank < 0) problems.push(`team bank ${t.bank}`);
     if (!t.members.includes(t.leader) || t.officers.some((id) => !t.members.includes(id))) problems.push(`team ${t.name} ranks`);
     for (const id of t.members) if (users[id]?.teamId !== t.id) problems.push(`team ${t.name} has a ghost`);
+  }
+  for (const [id, r] of Object.entries((await db.raw().get(C.WORLD, "sporty")) || {})) {
+    if (r.id !== Number(id) || r.closes !== (r.id + 1) * sporty.ROUND_MS) problems.push(`sporty round ${id} closes ${r.closes}`);
+    const slips = r.bets.map((b) => [b.user, b.chat, b.match, b.side].join());
+    if (new Set(slips).size !== slips.length) problems.push(`sporty round ${id} has the same bet twice`);
+    for (const b of r.bets) if (!Number.isInteger(b.amount) || b.amount < 10 || !r.matches[b.match]?.teams[b.side]) problems.push(`sporty bet ${JSON.stringify(b)}`);
   }
   const signedUp = [];
   for (const kind of ["robberies", "bankHeists"]) {
@@ -350,6 +361,128 @@ test("business: create, hire a player, payroll, upgrade, close", async () => {
   has(await say(eve, ".business"), /You work at/);
   has(await say(ann, ".business close confirm"), /is closed/);
   assert.strictEqual((await acc(eve)).employer, null);
+});
+
+test("several businesses: ids, picking one, all at once", async () => {
+  await patch(ann, (u) => { u.wallet = 1_000_000; u.businesses = []; u.bizSeq = 0; });
+  has(await say(ann, ".business"), /Businesses you can start.*up to 5 at once/s);
+  has(await say(ann, ".business create lemonade Sour"), /is open! Its id is \*#1\*/);
+  has(await say(ann, ".business fund 1000"), /Sour\* now has \*₲1,000/); // one business: no id needed
+  has(await say(ann, ".business create cafe Beans"), /id is \*#2\*.*now own \*2\* businesses/s);
+  has(await say(ann, ".business create cafe Beans Two"), /id is \*#3\*/);
+
+  has(await say(ann, ".business"), /Your businesses\* \(3\/5\).*\*#1\* 🍋 \*Sour\*.*\*#2\* ☕ \*Beans\*.*\*#3\* ☕ \*Beans Two\*/s);
+  has(await say(ann, ".business 2"), /\*Beans\*  #2/);
+  has(await say(ann, ".business info #3"), /\*Beans Two\*  #3/);
+  has(await say(ann, ".business 9"), /don't have a business with id 9.*#1.*#2.*#3/s);
+
+  // Anything that needs to know which one asks, and changes nothing.
+  const same = JSON.stringify((await acc(ann)).businesses);
+  for (const c of ["fund 5000", "upgrade", "hire", "hire {bob}", "fire", "statement", "close", "close confirm"]) has(await say(ann, `.business ${c}`), /Which business\?.*#1.*#2.*#3/s);
+  assert.strictEqual(JSON.stringify((await acc(ann)).businesses), same);
+
+  const biz = async (id) => (await acc(ann)).businesses.find((b) => b.id === id);
+  has(await say(ann, ".business fund 2 50k"), /Beans\* now has \*₲50,000/);
+  assert.strictEqual((await biz(3)).treasury, 0);
+  has(await say(ann, ".business upgrade 2"), /Beans\* is now level \*2\*/);
+  assert.deepStrictEqual([(await biz(1)).level, (await biz(2)).level, (await biz(3)).level], [1, 2, 1]);
+  has(await say(ann, ".business upgrade 3"), /business fund 3 40000/);
+
+  has(await say(ann, ".business hire 3 {bob}"), /hire you at \*Beans Two\*/);
+  has(await say(bob, ".accept"), /now works at \*Beans Two\*/);
+  has(await say(bob, ".business"), /You work at \*Beans Two\* for Ann/);
+  has(await say(ann, ".business hire {eve} 2"), /hire you at \*Beans\*/); // the id can come last
+  has(await say(eve, ".accept"), /now works at \*Beans\*/);
+  has(await say(ann, ".business hire 1"), /Hired/);
+
+  skip(10 * HOUR);
+  // Beans Two has no money for Bob's wages; the other two still pay.
+  let before = [(await acc(bob)).wallet, (await acc(eve)).wallet];
+  has(await say(ann, ".business payroll"), /Payroll done at Sour.*Payroll done at Beans\*.*Wages at \*Beans Two\*.*business fund 3 \d+\*/s);
+  assert.strictEqual((await acc(bob)).wallet, before[0]);
+  assert.ok((await acc(eve)).wallet > before[1]);
+  has(await say(ann, ".business payroll 3"), /Wages at \*Beans Two\*/);
+  has(await say(ann, ".business payroll 2"), /paid up/);
+
+  const purse = (await acc(ann)).wallet;
+  has(await say(ann, ".business collect 1"), /Collected \*₲[\d,]+\* from \*Sour\*/);
+  const reply = await say(ann, ".business collect");
+  has(reply, /Collected \*₲[\d,]+\* from 2 businesses.*#2.*#3/s);
+  assert.ok((await acc(ann)).wallet > purse);
+  has(await say(ann, ".business collect"), /Nothing in the till/);
+
+  has(await say(ann, ".business fire 3"), /Who should go\? \*\.business fire 3 <number>/); // a business, not a person
+  has(await say(ann, ".business fire {cat}"), /cat doesn't work for you/);
+  has(await say(ann, ".business fire {eve}"), /no longer works at \*Beans\*/);
+  assert.strictEqual((await acc(eve)).employer, null);
+  has(await say(ann, ".business fire 1 1"), /no longer works at \*Sour\*/);
+
+  has(await say(ann, ".p"), /Owns 🍋 \*Sour\*, ☕ \*Beans\*, ☕ \*Beans Two\*/);
+  has(await say(ann, ".certificate business 3"), /Beans Two/);
+  has(await say(ann, ".certificate business"), /Which business\?/);
+  const board = await say(ann, ".top business");
+  for (const name of ["Sour", "Beans", "Beans Two"]) assert.ok(board.includes(`${name}*`), board);
+  const { netWorth, bizState } = world;
+  const u = await acc(ann);
+  assert.strictEqual(netWorth(u, null).parts.Business, u.businesses.reduce((sum, b) => sum + bizState(b, Date.now()).value, 0));
+
+  // An offer from a business that closed is off, and ids are never used twice.
+  has(await say(ann, ".business hire 2 {eve}"), /hire you at \*Beans\*/);
+  has(await say(ann, ".business close 2"), /Close \*Beans\*\?.*business close 2 confirm/s);
+  has(await say(ann, ".business close 2 confirm"), /Beans\* is closed/);
+  has(await say(ann, ".business create foodtruck Wheels"), /id is \*#4\*/);
+  has(await say(eve, ".accept"), /that business has closed/i);
+  assert.strictEqual((await acc(eve)).employer, null);
+  assert.strictEqual((await acc(bob)).employer, (await acc(ann)).id);
+
+  await say(ann, ".business create lemonade E");
+  await say(ann, ".business create lemonade F");
+  has(await say(ann, ".business create lemonade G"), /already own 5 businesses.*#1.*#3.*#4.*#5.*#6/s);
+  await checkBooks();
+  has(await say(bob, ".business quit"), /You quit \*Beans Two\*. Sorry, @/);
+  assert.strictEqual((await biz(3)).staff.length, 0);
+  for (const id of [1, 3, 4, 5, 6]) has(await say(ann, `.business close ${id} confirm`), /is closed/);
+});
+
+test("a business from before players could own several is kept, staff and all", async () => {
+  const young = await acc(ann);
+  await patch(ann, (u) => { u.wallet = 1_000_000; });
+  await say(ann, ".business create cafe Old Place");
+  await say(ann, ".business fund 90k");
+  await say(ann, ".business hire {bob}");
+  await say(bob, ".accept");
+  await patch(ann, (u) => { // back to how it used to be stored
+    const [{ id, ...old }] = u.businesses;
+    u.business = old;
+    delete u.businesses;
+    delete u.bizSeq;
+  });
+  const { business: old } = await acc(ann);
+  await checkBooks();
+  // Read by others first, who only look at it.
+  has(await say(cat, ".top business"), /Old Place/);
+  has(await say(cat, ".p {ann}"), /Owns \*Old Place\* _\(level 1\)_/);
+  has(await say(bob, ".business"), /You work at \*Old Place\* for Ann/);
+  has(await say(ann, ".business"), /\*Old Place\*  #1/);
+  const now = await acc(ann);
+  assert.deepStrictEqual(now.businesses, [{ id: 1, ...old }]);
+  assert.ok(!("business" in now) && now.bizSeq === 1);
+  await patch(cat, (u) => { delete u.businesses; delete u.bizSeq; u.business = null; }); // and someone who had none
+  has(await say(cat, ".business"), /Businesses you can start/);
+
+  has(await say(ann, ".business create lemonade New Place"), /id is \*#2\*/);
+  has(await say(ann, ".business fire {bob}"), /no longer works at \*Old Place\*/);
+  await checkBooks();
+  await say(ann, ".business hire 2 {bob}");
+  await say(bob, ".accept");
+  // Starting over closes every one of them and frees the staff.
+  await patch(ann, (u) => { u.uses = Math.max(u.uses, 5000); u.created = 0; delete u.cd.retire; });
+  await say(ann, ".retire confirm");
+  const after = await acc(ann);
+  assert.strictEqual(after.legacy.gen, young.legacy.gen + 1);
+  assert.deepStrictEqual([after.businesses, (await acc(bob)).employer], [[], null]);
+  await checkBooks();
+  await db.raw().set(C.USERS, young.id, young); // retiring has a test of its own
 });
 
 test("property: buy, rent, storms, insurance, sell", async () => {
@@ -582,6 +715,110 @@ test("blackjack: every way a hand can end", async () => {
   await play(["A♠", "9♥", "K♠", "7♦"], ".bj 100", /BLACKJACK.*\+₲150/s, 1050);
   await play(["A♠", "A♥", "K♠", "K♦"], ".bj 100", /Push/, 1050);
   await play(["9♠", "A♥", "K♠", "K♦"], ".bj 100", /dealer has blackjack.*−₲100/s, 950);
+});
+
+test("sporty: the board, placing bets, pay-outs and closing time", async () => {
+  const { ROUND_MS } = sporty;
+  const nextRound = () => skip(ROUND_MS - (Date.now() % ROUND_MS) + 1000);
+  const round = () => sporty.current(new core.Tx(), Date.now());
+  const treasury = async () => (await db.raw().get(C.WORLD, "state")).treasury;
+  for (const p of [ann, bob, cat]) await patch(p, (u) => { u.wallet = 100_000; delete u.jail; });
+  nextRound();
+
+  let r = await round();
+  const board = await say(ann, ".sporty");
+  has(board, /SPORTY.*Kick-off in \*4m \d+s\*.*Football.*Basketball/s);
+  for (const m of r.matches) for (const [i, t] of m.teams.entries()) assert.ok(board.includes(t) && board.includes((m.odds[i] / 100).toFixed(2)), t);
+  assert.doesNotMatch(await say(ann, ".sporty football"), /🏀/);
+  assert.doesNotMatch(await say(ann, ".bet nba"), /⚽/);
+
+  // Nothing is staked on something the bot didn't understand.
+  const [m] = r.matches;
+  const last = r.matches.length - 1;
+  const [home, away] = m.teams;
+  has(await say(ann, ".sporty Accrington 500"), /isn't playing in this round/);
+  has(await say(ann, ".sporty constructor 500"), /isn't playing/);
+  has(await say(ann, ".sporty 500"), /Which team\?/);
+  has(await say(ann, `.sporty ${home}`), /How much\?/);
+  has(await say(ann, `.sporty ${home} 5`), /smallest bet/);
+  has(await say(ann, `.sporty ${home} 100001`), /more than you have/);
+  assert.strictEqual((await acc(ann)).wallet, 100_000);
+
+  has(await say(ann, `.sporty ${home.toUpperCase()} 10k`), /Bet placed!.*Bet: \*₲10,000\*/s);
+  has(await say(ann, `.sporty 5000 ${home}`), /Bet: \*₲15,000\*.*₲5,000 added/s); // tops up the same bet
+  has(await say(bob, `.sporty bet ${away} 20k`), /Bet placed!/);
+  has(await say(cat, `.sporty ${r.matches[last].teams[1]} all`), /Bet: \*₲100,000\*/);
+  assert.deepStrictEqual([(await acc(ann)).wallet, (await acc(bob)).wallet, (await acc(cat)).wallet], [85_000, 80_000, 0]);
+  has(await say(ann, ".sporty"), /Your bets\*\n• .* — ₲15,000 to win/);
+  const { uses } = await acc(ann);
+  await patch(ann, (u) => { u.uses = 5000; });
+  has(await say(ann, ".retire confirm"), /bets on matches that haven't been played/);
+  await patch(ann, (u) => { u.uses = uses; });
+  await checkBooks();
+
+  // Kick-off: the home side wins every match on this roll.
+  const pot = await treasury();
+  nextRound();
+  outbox = [];
+  await withDice(0, () => say(eve, ".bal"));
+  const results = outbox.filter((x) => /FULL TIME/.test(x.text));
+  assert.strictEqual(results.length, 1);
+  has(results[0].text, new RegExp(`\\*${home}\\* \\d+–\\d+ ${away}.*🎉 @\\d+ wins.*💸 @\\d+ loses ₲20,000 on ${away}.*💸 @\\d+ loses ₲100,000`, "s"));
+  assert.strictEqual(results[0].mentions.length, 3);
+  assert.deepStrictEqual([(await acc(ann)).wallet, (await acc(bob)).wallet, (await acc(cat)).wallet], [85_000 + Math.floor((15_000 * m.odds[0]) / 100), 80_000, 0]);
+  assert.strictEqual((await treasury()) - pot, 120_000);
+  await say(eve, ".bal"); // and only once
+  assert.strictEqual(outbox.filter((x) => /FULL TIME/.test(x.text)).length, 1);
+  assert.deepStrictEqual(await db.raw().get(C.WORLD, "sporty"), {});
+
+  // The bet keeps the odds it was placed at, and each chat hears about its own.
+  r = await round();
+  const [x] = r.matches;
+  await say(ann, `.sporty ${x.teams[1]} 1000`);
+  await say(bob, `.sporty ${x.teams[1]} 1000`, { chat: LID_GROUP });
+  const before = (await acc(ann)).wallet;
+  nextRound();
+  outbox = [];
+  await withDice(0.99, () => say(eve, ".bal"));
+  assert.deepStrictEqual(outbox.filter((o) => /FULL TIME/.test(o.text)).map((o) => [o.jid, o.mentions.length]).sort(), [[GROUP, 1], [LID_GROUP, 1]]);
+  assert.strictEqual((await acc(ann)).wallet, before + Math.floor((1000 * x.odds[1]) / 100));
+
+  // No betting from jail, and scores always agree with who won.
+  await patch(cat, (u) => { u.jail = Date.now() + MIN; u.wallet = 1000; });
+  has(await say(cat, ".sporty"), /in jail/);
+  await patch(cat, (u) => { delete u.jail; });
+  for (let i = 0; i < 60; i++) {
+    r = await round();
+    for (const g of r.matches) await say(ann, `.sporty ${g.teams[0]} 10`);
+    await patch(ann, (u) => { u.wallet = 100_000; });
+    nextRound();
+    outbox = [];
+    await say(eve, ".bal");
+    const { text } = outbox.find((o) => /FULL TIME/.test(o.text));
+    const games = text.split("\n\n").slice(1);
+    assert.strictEqual(games.length, r.matches.length, text);
+    for (const g of games) {
+      const [, a, s1, s2, b, pens] = g.match(/^\S+ (.+?) (\d+)–(\d+) (.+?)(?: _\((.+) win \d–\d on penalties\)_)?\n/);
+      const homeWon = a.startsWith("*");
+      assert.ok(homeWon !== b.startsWith("*") && /wins/.test(g) === homeWon, g);
+      if (pens) assert.ok(s1 === s2 && pens === (homeWon ? a : b).replace(/\*/g, ""), g);
+      else assert.ok(Number(s1) > Number(s2) === homeWon && s1 !== s2, g);
+    }
+  }
+});
+
+test("sporty: teams go by their nicknames, and unclear ones are asked about", async () => {
+  const { findTeams } = sporty;
+  const matches = [{ teams: ["Man City", "Man United"] }, { teams: ["Inter Milan", "AC Milan"] }, { teams: ["76ers", "Lakers"] }];
+  const names = (text) => findTeams(text, matches).map((f) => f.name);
+  assert.deepStrictEqual(names("man utd"), ["Man United"]);
+  assert.deepStrictEqual(names("MANCITY"), ["Man City"]);
+  assert.deepStrictEqual(names("city"), ["Man City"]);
+  assert.deepStrictEqual(names("sixers"), ["76ers"]);
+  assert.deepStrictEqual(names("ac milan"), ["AC Milan"]);
+  assert.deepStrictEqual(names("milan"), ["Inter Milan", "AC Milan"]);
+  assert.deepStrictEqual(names("man"), ["Man City", "Man United"]);
+  assert.deepStrictEqual([names("a"), names("⚽"), names("arsenal")], [[], [], []]);
 });
 
 test("always in stock: cars, weapons and homes by name", async () => {
@@ -859,6 +1096,49 @@ test("divorce splits the account; optout leaves no trace and blocks rejoining", 
   has(await say(dan, ".register dan"), /Welcome/);
 });
 
+test("someone who opted out by mistake can be let back in", async () => {
+  const owner = async (text, mentionedJid = []) => {
+    const before = outbox.length;
+    await handleMessageUpsert(sock, {
+      type: "notify",
+      messages: [{
+        key: { remoteJid: GROUP, id: `OWNER${++seq}`, fromMe: true, participant: sock.user.id }, pushName: "Boss",
+        messageTimestamp: Math.floor(Date.now() / 1000), message: { extendedTextMessage: { text, contextInfo: { mentionedJid } } },
+      }],
+    });
+    return outbox.slice(before).map((m) => m.text).join();
+  };
+  const left = async () => Object.keys((await db.raw().get(C.WORLD, "left")) || {});
+
+  await say(dan, ".optout confirm");
+  skip(1000);
+  await say(eve, ".optout confirm");
+  has(await say(dan, ".register dan"), /rejoin in.*ecoadmin rejoin @you/s);
+  has(await say(dan, ".ecoadmin rejoin"), /Owner only/);
+  has(await owner(`.ecoadmin rejoin @${dan.pn.split("@")[0]}`, [dan.pn]), /can join again now/);
+  assert.ok(!(await left()).some((id) => [dan.pn, dan.lid].includes(id)));
+  has(await say(eve, ".register eve"), /rejoin in/); // only the one they named
+  has(await say(dan, ".register dan", { chat: LID_GROUP }), /Welcome/);
+  has(await owner(`.ecoadmin rejoin +${eve.pn.split("@")[0]}`), /can join again now/); // by phone number
+  has(await say(eve, ".register eve"), /Welcome/);
+
+  // The owner themselves, who needs nobody's help.
+  has(await owner(".register Boss"), /Welcome/);
+  has(await owner(".optout confirm"), /account is gone/);
+  has(await owner(".register Boss"), /rejoin in/);
+  has(await owner(".ecoadmin rejoin"), /You can join again now/);
+  has(await owner(".ecoadmin rejoin"), /aren't waiting/);
+  has(await owner(".register Boss"), /Welcome/);
+  has(await owner(".ecoadmin give Boss 5000"), /Gave \*₲5,000\*/);
+
+  // Starting an account over calls off its bets.
+  const [{ teams: [team] }] = (await sporty.current(new core.Tx(), Date.now())).matches;
+  has(await owner(`.sporty ${team} 1000`), /Bet placed/);
+  has(await owner(".ecoadmin reset Boss"), /starts over/);
+  assert.deepStrictEqual(Object.values(await db.raw().get(C.WORLD, "sporty")).flatMap((r) => r.bets), []);
+  await checkBooks();
+});
+
 test("ecoadmin is owner-only", async () => {
   has(await say(eve, ".ecoadmin give {eve} 1m"), /Owner only/);
 });
@@ -881,7 +1161,7 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
     () => `date ${pick(["{ann}", "{bob}", "{cat}", "{dan}", "{eve}"])}`, () => "accept", () => "accept", () => "accept", () => "confirm", () => "confirm",
     () => pick(["engage", "propose", "marry", "havechild", "adopt", "love", "kiss", "makelove", "approve", "deny", "jointwithdraw 9k", "jointdeposit half", "buyprop shack joint", "sellprop joint 1", "divorce confirm"]),
     () => `${pick(["steal", "mug", "blackmail", "court", "give", "jointpay"])} ${pick(["{ann}", "{bob}", "{cat}", "{dan}", "{eve}"])} ${pick(["100", "5k", "all"])}`,
-    () => `verdict ${pick(["guilty", "innocent"])}`, () => `business ${pick(["create cafe Beans", "create lemonade Z", "hire", "hire {bob}", "hire {cat}", "fund half", "payroll", "upgrade", "collect", "fire 1", "close confirm", "quit"])}`,
+    () => `verdict ${pick(["guilty", "innocent"])}`, () => `business ${pick(["", "2", "create cafe Beans", "create lemonade Z", "create foodtruck Y", "hire", "hire {bob}", "hire {cat}", "fund half", "payroll", "upgrade", "collect", "fire 1", "close confirm", "quit", ...["hire", "hire", "upgrade", "statement", "fire", "collect", "payroll"].map((c) => `${c} ${1 + Math.floor(realRandom() * 6)}`), `hire ${1 + Math.floor(realRandom() * 6)} {bob}`, `fund ${1 + Math.floor(realRandom() * 6)} half`, `fire ${1 + Math.floor(realRandom() * 6)} 1`, `close ${1 + Math.floor(realRandom() * 6)} confirm`])}`,
     () => `teamup ${pick(["create Alpha", "create Beta", "invite {ann}", "invite {bob}", "invite {eve}", "accept", "fund half", "build clubhouse", "withdraw 5k", "promote {bob}", "promote {bob} leader", "kick {eve}", "leave", "leave confirm", "settings open on", "accept Alpha"])}`,
     () => `auction ${pick(Object.keys(ITEMS))}`, () => `auction ${pick(Object.keys(ITEMS))} ${pick(["", "500"])}`,
     () => `trade ${pick(["{ann}", "{bob}", "{cat}"])} ${pick(["100", "rose", "2 coffee"])} for ${pick(["50", "ring", "nothing"])}`, () => "trade accept",
@@ -890,6 +1170,7 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
     () => `${pick(["flip", "bj", "bj"])} ${pick(["10", "500", "5k", "all", "half"])}`, () => pick(["hit", "stand", "double"]), () => pick(["hit", "stand"]),
     () => `rob ${pick(["{ann}", "{bob}", "{cat}", "{dan}", "{eve}"])}`, () => "join", () => "join", () => pick(["rob go", "rob go", "rob leave", "rob cancel", "rob"]),
     () => pick(["heist", "heist", "heist go", "heist leave", "heist cancel", "bail", "bail {bob}", "bail {eve}", "supplies"]),
+    async () => `sporty ${pick((await sporty.current(new core.Tx(), Date.now())).matches).teams[Math.round(realRandom())]} ${pick(["10", "500", "half", "all"])}`,
     () => `buy ${pick(["sedan", "van", "ferrari", "scooter", "pistol", "rifle", "grenade 2", "drill", "thermite 2", "blueprints", "villa", "yacht joint"])}`,
     () => (realRandom() < 0.1 ? pick(["retire confirm", "optout confirm"]) : "bal"),
   ];
@@ -903,10 +1184,18 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
     () => [["a", "jointdeposit half"], ["a", "jointwithdraw 9k"], ["b", "approve"], ["b", "buyprop shack joint"], ["a", "approve"], ["a", "jointsettings limit 9k"], ["b", pick(["approve", "deny"])], ["a", "sellprop joint 1"], ["b", "approve"]],
     (a, b, x) => [[a, `${pick(["steal", "mug", "blackmail"])} {${x}}`], [a, "confirm"], [b, `court {${nameOf(a)}}`], [pick(people), "verdict guilty"], [pick(people), "verdict innocent"]],
     (a, b, x) => [[a, "business create lemonade Z"], [a, `business hire {${x}}`], [b, "accept"], [a, "business fund half"], [a, "business payroll"]],
+    (a, b, x) => {
+      const id = 1 + Math.floor(realRandom() * 8);
+      return [[a, "business create foodtruck Y"], [a, "business create lemonade Z"], [a, `business hire ${id} {${x}}`], [b, "accept"], [a, `business fund ${id} half`], [a, "business payroll"], [a, pick([`business close ${id} confirm`, `business fire {${x}}`, "business collect", "bal"])]];
+    },
     (a, b, x) => [[a, `teamup create T${Math.floor(realRandom() * 999)}`], [a, `teamup invite {${x}}`], [b, "teamup accept"], [a, "teamup fund half"], [a, `teamup promote {${x}}`], [a, "teamup build clubhouse"], [a, `teamup kick {${x}}`]],
     (a, b, x) => [[a, `trade {${x}} 100 for 50`], [b, "trade accept"]],
     (a, b, x) => [[a, `rob {${x}}`], ...people.map((p) => [p, "join"]), pick([[a, "rob go"], [a, "items sell sedan"], [b, "optout confirm"], [a, "retire confirm"], [a, "bal"]])],
     (a) => [[a, "heist"], ...people.map((p) => [p, "join"]), [a, "buy drill"], pick([[a, "heist go"], [a, "heist go"], [a, "optout confirm"], [a, "bal"]]), [a, "bail"]],
+    (a, b) => {
+      const teams = ["Arsenal", "Chelsea", "Lakers", "Celtics", "man", "milan"];
+      return [[a, "sporty"], [a, `sporty ${pick(teams)} 500`], [b, `sporty ${pick(teams)} half`], [b, `bet 1k ${pick(teams)}`], pick([[a, "retire confirm"], [b, "optout confirm"], [a, "bal"], [a, "bal"]])];
+    },
     (a) => [[a, "bj 500"], [a, pick(["hit", "double"])], [a, "hit"], [a, "stand"], [a, "flip half"]],
   ];
   async function story() {
@@ -944,7 +1233,7 @@ test(`fuzz: ${ROUNDS} random rounds keep the books straight`, async () => {
     if (i % 25 === 0) for (const c of Object.values(await db.raw().all(C.COUPLES))) await db.raw().set(C.COUPLES, c.id, { ...c, love: 90 });
     if (!(await acc(who))) await say(who, `.register ${who.name.toLowerCase()}`);
     if (realRandom() < 0.12) await story();
-    else await step(who, realRandom() < 0.6 ? pick(recipes)() : `${pick(names)} ${Array.from({ length: Math.floor(realRandom() * 4) }, () => pick(words)).join(" ")}`);
+    else await step(who, realRandom() < 0.6 ? await pick(recipes)() : `${pick(names)} ${Array.from({ length: Math.floor(realRandom() * 4) }, () => pick(words)).join(" ")}`);
     if (realRandom() < 0.4) skip(realRandom() * 3 * HOUR);
     if (i % 20 === 0) await checkBooks();
   }

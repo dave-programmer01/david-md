@@ -10,7 +10,7 @@ const C = {
   NAMES: "eco_names",     // lowercase username -> accountId
   TEAMS: "eco_teams",     // teamId -> team
   COUPLES: "eco_couples", // coupleId -> couple
-  WORLD: "eco_world",     // state | news | auctions | trials | robberies | bankHeists
+  WORLD: "eco_world",     // state | news | auctions | trials | robberies | bankHeists | sporty | left
 };
 
 /** A player-facing refusal. Aborts the transaction, so nothing half-applies. */
@@ -52,6 +52,7 @@ class Tx {
     if (row) return row.value;
     const stored = await db.raw().get(col, id, null);
     const value = stored === null || stored === undefined ? null : structuredClone(stored);
+    if (col === C.USERS && value) moveBusiness(value);
     this.rows.set(key, { col, id, value, snap: value === null ? null : JSON.stringify(stored) });
     return value;
   }
@@ -141,6 +142,9 @@ function parseAmount(token, max = Infinity) {
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
+/** "2" or "#2" -> 2, anything else -> null. */
+const parseId = (word) => (/^#?\d+$/.test(word || "") ? Number(word.replace("#", "")) : null);
+
 /** Parse an amount the player must supply, with friendly failures. */
 function needAmount(token, max, usage, what = "that") {
   const n = parseAmount(token, max);
@@ -210,11 +214,22 @@ function newUser(id, username, jid, name) {
     cd: {}, streak: 0, inv: {}, effects: {},
     ledger: [], stats: { earned: 0, spent: 0 }, week: { key: weekKey(now), earned: 0 },
     stocks: {}, bonds: [], props: [], stormAt: now,
-    job: null, business: null, employer: null, coupleId: null, teamId: null,
+    job: null, businesses: [], bizSeq: 0, employer: null, coupleId: null, teamId: null,
     children: [], beneficiary: null, legacy: { points: 0, gen: 1, ancestors: [] },
     crime: { heat: 0, heatAt: now, attempts: 0, success: 0, caught: 0, stolen: 0, lost: 0, fines: 0, won: 0, lostCases: 0, claims: {}, history: [] },
     quests: null,
   };
+}
+
+// Accounts from when a player could own just one business keep it in `business`.
+// It becomes number 1 of their `businesses` the next time the account is used.
+/** Everything a player owns and runs. Works on accounts from scan() too. */
+const businessesOf = (u) => u.businesses || (u.business ? [{ id: 1, ...u.business }] : []);
+function moveBusiness(u) {
+  if (u.businesses) return;
+  u.businesses = businessesOf(u);
+  u.bizSeq = u.businesses.length;
+  delete u.business;
 }
 
 // Every COMMANDS_PER_LEVEL commands is a level; `uses` counts them. Accounts from
@@ -274,6 +289,15 @@ async function byJid(tx, ctx, jid) {
 
 const byName = async (tx, name) => tx.get(C.USERS, await tx.get(C.NAMES, String(name).toLowerCase()));
 
+/** The people a message points at: everyone mentioned, and whoever it replies to. */
+function pointedAt(ctx) {
+  const q = ctx.quoted;
+  // Replying to one of the bot's own messages is a conversation with the bot,
+  // not a target — and the bot's number is usually the owner's account.
+  const replied = q?.sender && !store.ownMessages.has(q.key?.id) ? [q.sender] : [];
+  return [...(ctx.mentions || []), ...replied];
+}
+
 /**
  * Who a command is aimed at: a mention, a replied-to message, @username, or
  * (when `bare` is set) a plain username as the first word. Returns the account
@@ -283,13 +307,7 @@ async function target(E, { args = E.ctx.args, bare = true } = {}) {
   const { ctx, tx } = E;
   const rest = args.filter((a) => !a.startsWith("@"));
 
-  const jids = [...(ctx.mentions || [])];
-  const q = ctx.quoted;
-  // Replying to one of the bot's own messages is a conversation with the bot,
-  // not a target — and the bot's number is usually the owner's account.
-  if (q?.sender && !store.ownMessages.has(q.key?.id)) jids.push(q.sender);
-
-  for (const jid of jids) {
+  for (const jid of pointedAt(ctx)) {
     const user = await byJid(tx, ctx, jid);
     if (user) return { user, rest };
     fail(`❌ @${numberOf(jid)} hasn't joined the economy yet.\nThey can join with *${E.p}register <username>*`, [jid]);
@@ -488,10 +506,10 @@ const vibe = (u, key, now) => vibeOf(u, now).effect[key] || 0;
 
 module.exports = {
   C, EcoError, fail, exclusive, Tx, runAfters, notify,
-  money, price, pct, dur, ago, parseAmount, needAmount, bar, spark,
+  money, price, pct, dur, ago, parseAmount, needAmount, parseId, bar, spark,
   rand, chance, pick, own, seeded, weighted, dayOf, weekKey,
-  newId, newUser, usesOf, level, levelProgress, setLevel, legacyMult,
-  self, byJid, byName, target, needTarget, needOther,
+  newId, newUser, businessesOf, usesOf, level, levelProgress, setLevel, legacyMult,
+  self, byJid, byName, pointedAt, target, needTarget, needOther,
   log, rollWeek, give, take, seize, toTreasury, news, earn,
   has, addItem, takeItem, findItem, itemLabel,
   cooldown, countCommand, questsFor, questText, quest, vibeOf, vibe,

@@ -2,6 +2,7 @@ const define = require("../../economy/define");
 const core = require("../../economy/core");
 const world = require("../../economy/world");
 const social = require("../../economy/social");
+const sporty = require("../../economy/sporty");
 const { childName } = require("../../economy/family");
 const { DAY, RETIRE_LEVEL } = require("../../economy/data");
 
@@ -112,6 +113,7 @@ module.exports = [
         fail(`👴 You can retire at *level ${RETIRE_LEVEL}* or a net worth of *${money(RETIRE_WORTH)}*.\nYou're at level ${lvl} with ${money(worth)}.`);
       }
       if (me.bj) fail(`🃏 Finish your blackjack hand first: *${E.p}hit* or *${E.p}stand*.`);
+      if ((await sporty.betsOf(tx, me.id)).length) fail(`🎯 You have bets on matches that haven't been played yet. See how they end first: *${E.p}sporty*`);
       const wait = (me.cd.retire || 0) + 14 * DAY - E.now;
       if (wait > 0) fail(`⏳ You only just took over. You can retire again in *${core.dur(wait)}*.`);
 
@@ -126,14 +128,14 @@ module.exports = [
           `👴 *Ready to retire?*\n\nYour estate: *${money(worth)}*\n` +
           `Legacy points: *+${points}* → permanent *+${me.legacy.points + points}%* on what you earn\n` +
           `Half the estate goes to: *${heir ? heir.username : kid ? `${kid.name} — that's who you'll play as` : "nobody — it's lost"}*\n\n` +
-          `Your money, level, items, property and business reset. Your partner, team, name and crime record stay.\n` +
+          `Your money, level, items, property and businesses reset. Your partner, team, name and crime record stay.\n` +
           (heir || kid ? "" : `\n⚠️ Set a *${E.p}beneficiary* first, or the money is gone.\n`) +
           `\nSure? *${E.p}retire confirm*`
         );
       }
 
       await core.toTreasury(tx, worth * ESTATE_TAX);
-      if (me.business) await social.closeBusiness(E, me);
+      await social.closeAll(E, me);
       const ancestor = { gen: me.legacy.gen, estate: worth, level: lvl, at: E.now, heir: heir?.username || kid?.name || null };
 
       const fresh = core.newUser(me.id, me.username, me.jid, me.name);

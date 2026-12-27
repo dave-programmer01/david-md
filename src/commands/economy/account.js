@@ -35,7 +35,7 @@ module.exports = [
       const left = (await E.tx.get(C.WORLD, "left")) || {};
       for (const jid of ids) {
         const wait = (left[jid] || 0) + REJOIN_AFTER - E.now;
-        if (wait > 0) fail(`⏳ You opted out recently. You can rejoin in *${core.dur(wait)}*.`);
+        if (wait > 0) fail(`⏳ You opted out recently. You can rejoin in *${core.dur(wait)}*.\n_Left by mistake? The bot's owner can let you back in now with ${E.p}ecoadmin rejoin @you_`);
       }
 
       const user = core.newUser(core.newId("u"), name, E.ctx.sender, E.ctx.pushName);
@@ -153,7 +153,7 @@ module.exports = [
       if ((E.args[0] || "").toLowerCase() !== "confirm") {
         return (
           `⚠️ *Leave the economy?*\n\n` +
-          `This permanently deletes *${me.username}*: your coins, items, properties, business and stats. ` +
+          `This permanently deletes *${me.username}*: your coins, items, properties, businesses and stats. ` +
           `Your relationship ends, and you leave your team.\n\n` +
           `You won't be able to rejoin for ${core.dur(REJOIN_AFTER)}.\n\n` +
           `Sure? Send *${E.p}optout confirm*`
@@ -163,7 +163,7 @@ module.exports = [
       const c = await social.couple(E);
       if (c) await social.dissolve(E, c);
       if (me.teamId) await social.leaveTeam(E, me);
-      if (me.business) await social.closeBusiness(E, me);
+      await social.closeAll(E, me);
       if (me.employer) await social.quitJob(E, me);
 
       const auctions = (await tx.get(C.WORLD, "auctions")) || {};

@@ -15,7 +15,7 @@ const BAIL = 5_000;
 const jailed = (u, now) => (u.jail || 0) > now;
 /** Commands that need you to be a free person. Money and social ones still work. */
 const OUTSIDE = new Set([
-  "work", "beg", "fish", "hunt", "mine", "flip", "blackjack",
+  "work", "beg", "fish", "hunt", "mine", "flip", "blackjack", "sporty",
   "steal", "mug", "blackmail", "confirm", "rob", "heist", "join", "buyblack",
 ]);
 

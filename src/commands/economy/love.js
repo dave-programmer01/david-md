@@ -127,7 +127,7 @@ const ACCEPT = {
 
   async job(E, from, req) {
     const { me } = E;
-    const biz = from.business;
+    const biz = core.businessesOf(from).find((b) => b.id === req.biz);
     if (!biz) fail("❌ That business has closed.");
     if (me.employer) fail(`❌ You already work at someone's business. *${E.p}business quit* first.`);
     if (biz.staff.length >= BUSINESSES[biz.kind].staff) fail("❌ That position has been filled.");
