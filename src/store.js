@@ -48,6 +48,9 @@ module.exports = {
   // Word Chain Game state keyed by chat (`.wcg`).
   wcg: new Map(),
 
+  // Hangman games keyed by chat (`.hangman`).
+  hangman: new Map(),
+
   // Timers for `.schedule`, rehydrated from the DB at boot.
   scheduleTimers: new Map(),
 };

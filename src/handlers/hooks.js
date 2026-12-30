@@ -198,6 +198,22 @@ async function wcgInput(sock, m) {
   return wcg.submitAnswer(m.chat, m);
 }
 
+/**
+ * Hangman guesses: a single letter, or the answer itself. Like word chain, this
+ * runs before the anti-* hooks and consumes the message, and every other
+ * message passes straight through.
+ */
+async function hangmanInput(sock, m) {
+  if (!store.hangman.has(m.chat) || store.ownMessages.has(m.id)) return false;
+  if (!m.fromMe) {
+    for (const jid of m.senderIds?.length ? m.senderIds : [m.sender]) if (await db.raw().get(db.BANNED, jid, false)) return false;
+  }
+  const answer = require("../utils/hangman").guess(m.chat, m.body, m.sender);
+  if (!answer) return false;
+  await sock.sendMessage(m.chat, answer, { quoted: m.raw });
+  return true;
+}
+
 /** A sticker bound with `.stickcmd` acts as a shortcut for that command. */
 async function stickerCommand(sock, m) {
   if (m.type !== "stickerMessage") return false;
@@ -342,6 +358,7 @@ async function run(sock, m) {
   if (await maybeHandleRevoke(sock, m)) return true;
 
   if (await wcgInput(sock, m)) return true;
+  if (await hangmanInput(sock, m)) return true;
   if (await stickerCommand(sock, m)) return true;
   if (await stickerWindow(sock, m)) return true;
 

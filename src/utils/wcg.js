@@ -98,6 +98,7 @@ function clearTimers(game) {
 function startLobby(chat, host, hostName, difficulty) {
   load();
   if (games.has(chat)) return { error: "A word game is already running in this chat." };
+  if (store.hangman.has(chat)) return { error: "A hangman game is running in this chat. Finish it first." };
 
   const mode = MODES[difficulty];
   if (!mode) return { error: null, needsMode: true };
