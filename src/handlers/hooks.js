@@ -285,7 +285,7 @@ async function chatbot(sock, m) {
   if (!(await db.get("chatbot")) || m.fromMe || !m.body) return false;
   const prefix = await db.get("prefix");
   const davy = require("../utils/providers/davy");
-  if (m.body.startsWith(prefix) || davy.addressed(m.body) !== null) return false; // a command, or Davy's to answer
+  if (m.body.startsWith(prefix) || davy.heard(sock, m, prefix) !== null) return false; // a command, or Davy's to answer
   // In groups the bot only answers when spoken to, otherwise it would reply
   // to every single message in the group.
   const botJid = jidNormalizedUser(sock.user?.id || "");

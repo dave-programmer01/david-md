@@ -111,9 +111,9 @@ async function handleOne(sock, raw) {
   // ── Command routing ────────────────────────────────────────────────────
   const prefix = (await db.get("prefix")) || S.PREFIX;
   const body = (m.body || "").trim();
-  // "Davy play despacito" is ".davy play despacito": same bans, same modes, same
-  // permissions. The bot's own messages don't count, or it could talk to itself.
-  const toDavy = store.ownMessages.has(m.id) ? null : davy.addressed(body);
+  // "Davy play despacito", or "play despacito" in reply to Davy, is ".davy play
+  // despacito": same bans, same modes, same permissions.
+  const toDavy = davy.heard(sock, m, prefix);
   if (toDavy === null && !body.startsWith(prefix)) return;
 
   const withoutPrefix = toDavy === null ? body.slice(prefix.length).trim() : `davy ${toDavy}`;

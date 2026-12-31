@@ -44,11 +44,16 @@ global.fetch = async (url, options) => {
 
 // ── Pretend WhatsApp ──
 let sent = [];
+let lastId = "";
 let n = 0;
 const removed = [];
 const sock = {
   user: { id: "15550000001:7@s.whatsapp.net", lid: "900000000000001:7@lid" },
-  sendMessage: async (jid, content) => { if (!content.react) sent.push(content.text ?? content.caption ?? Object.keys(content)[0]); return { key: { id: `OUT${++n}` } }; },
+  sendMessage: async (jid, content, options = {}) => {
+    const id = options.messageId || `OUT${++n}`;
+    if (!content.react) { sent.push(content.text ?? content.caption ?? Object.keys(content)[0]); lastId = id; }
+    return { key: { id } };
+  },
   groupMetadata: async () => ({ id: GROUP, subject: "Goons", participants: [{ id: ME, admin: "admin" }, { id: ADMIN, admin: "admin" }, { id: ANN }, { id: BOB }] }),
   groupParticipantsUpdate: async (_g, who, action) => { removed.push(...who.map((w) => `${action} ${w}`)); return who.map((jid) => ({ jid, status: "200" })); },
 };
@@ -58,7 +63,7 @@ let logged = "";
 async function say(from, text, { reply = null, mentions = [], id = `IN${++n}` } = {}) {
   sent = []; requests = []; logged = "";
   console.log = console.error = (...a) => (logged += a.map((x) => x?.stack || String(x)).join(" ") + "\n");
-  const contextInfo = { mentionedJid: mentions, ...(reply ? { stanzaId: "Q", participant: reply.from, quotedMessage: { conversation: reply.text } } : {}) };
+  const contextInfo = { mentionedJid: mentions, ...(reply ? { stanzaId: reply.id || "Q", participant: reply.from, quotedMessage: { conversation: reply.text } } : {}) };
   try {
     await handleMessageUpsert(sock, { type: "notify", messages: [{
       key: { remoteJid: GROUP, id, fromMe: from === ME, participant: from },
@@ -135,6 +140,37 @@ const lastRan = () => ran.splice(0).join(" ; ");
   settings.mode = "public";
   assert(!(await say(BANNED, "Davy hi")).out.length && !requests.length, "banned people get nothing");
 
+  console.log("\n── Replying to him ───────────────────────────\n");
+  const toHim = (text = "x") => ({ reply: { from: ME, id: lastId, text } });
+  answer = () => [says("I'm good, you?")];
+  await say(ANN, "Davy how are you");
+  assert(/^3EB0[0-9A-F]{18}$/.test(lastId), "his message ids look like any other", lastId);
+  answer = () => [says("Glad to hear it.")];
+  r = await say(BOB, "great thanks", toHim("I'm good, you?"));
+  assert(r.out.join() === "Glad to hear it." && r.asked[0].body.input.at(-1).content.includes("message of yours:]\n\"\"\"I'm good, you?"), "anyone can, without his name", r);
+  assert((await say(BOB, "nice", toHim())).out.length === 1, "and carry on");
+  r = await say(ANN, "love", toHim());
+  assert(r.asked.length === 1, "a word that's also a command is conversation there", r.out);
+  r = await say(ANN, ".ping", toHim());
+  assert(!r.asked.length && r.out.length, "a typed command is still a command");
+  assert(!(await say(ANN, "great", { reply: { from: ME, id: "3EB0AAAAAAAAAAAAAAAAAA", text: "x" } })).out.length, "the owner's and the bot's other messages aren't his");
+  answer = () => [runs("play", "Calm Down")];
+  await say(ANN, "Davy play something");
+  lastRan();
+  answer = () => [runs("play", "Essence")];
+  r = await say(BOB, "another one", toHim());
+  assert(lastRan().startsWith("play|Essence|"), "replying to a song he sent works", r.out);
+  answer = () => [says("Who do you mean?")];
+  await say(ADMIN, "Davy kick the loud one");
+  answer = () => [runs("kick", "@2348000000004")];
+  await say(ADMIN, "@2348000000004", { ...toHim(), mentions: [BOB] });
+  assert(removed.length && removed.splice(0).every((x) => x.includes("2348000000004")), "answering \"who?\" kicks that person, not Davy", removed);
+  r = await say(ANN, "kick @2348000000004", { ...toHim(), mentions: [BOB] });
+  assert(!removed.length && r.out.join().includes("admin"), "and members still can't", r.out);
+  settings.mode = "private";
+  assert(!(await say(ANN, "hello?", toHim())).out.length, "private mode still applies");
+  settings.mode = "public";
+
   console.log("\n── Remembering ───────────────────────────────\n");
   answer = () => [says("Nice to meet you, Bob.")];
   await say(BOB, "Davy my name is Bob");
@@ -174,13 +210,20 @@ const lastRan = () => ran.splice(0).join(" ; ");
   console.log("\n── Limits and .chatbot ───────────────────────\n");
   answer = () => [says("ok")];
   let replies = 0;
-  for (let i = 0; i < LIMIT + 5; i++) replies += (await say(ADMIN, `Davy question ${i}`)).asked.length;
-  assert(replies <= LIMIT && replies > LIMIT - 15 && (await say(ADMIN, "Davy one more")).out.join().includes("few minutes"), `one person gets ${LIMIT} answers in ten minutes`, String(replies));
+  let told = 0;
+  for (let i = 0; i < LIMIT + 5; i++) {
+    r = await say(ADMIN, `Davy question ${i}`);
+    replies += r.asked.length;
+    told += r.out.filter((x) => x.includes("few minutes")).length;
+  }
+  assert(replies <= LIMIT && replies > LIMIT - 15 && told === 1, `one person gets ${LIMIT} answers in ten minutes, and is told once`, { replies, told });
   assert((await say(ME, "Davy hi")).asked.length === 1, "the owner isn't limited");
   settings.chatbot = true;
   r = await say(BOB, "@15550000001 you good?", { mentions: [ME] });
   assert(r.out.join() === "ok" && !r.asked[0].body.tools, ".chatbot answers mentions, without running commands", r);
   assert((await say(BOB, "Davy @15550000001 you good?", { mentions: [ME] })).out.length === 1, "and doesn't answer for Davy");
+  await say(BOB, "Davy hey");
+  assert((await say(BOB, "cool", toHim())).out.length === 1, "or answer a reply to him twice");
 
   console.log(failures ? `\n❌ ${failures} failed\n` : "\n✅ All Davy tests passed\n");
   process.exit(failures ? 1 : 0);

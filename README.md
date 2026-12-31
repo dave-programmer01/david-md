@@ -182,6 +182,8 @@ Davy make this a sticker      reply to a photo with it
 Davy kick @user               same as .kick @user
 ```
 
+Reply to anything he sends and he answers, no name needed.
+
 He runs commands as whoever is asking, so a member who can't `.kick` can't get
 Davy to do it either. Owner commands and drastic ones, like removing everyone,
 only run when you say the command's own name.

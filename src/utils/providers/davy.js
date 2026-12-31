@@ -1,11 +1,14 @@
+const { createHash, randomBytes } = require("crypto");
 const registry = require("../../lib/registry");
 const store = require("../../store");
+const { buildContext, numberOf } = require("../../lib/ctx");
 const ai = require("./ai");
 const { LRU } = require("../../lib/cache");
 
 /**
  * Davy: say the name, then anything. "Davy hi" gets a chat, "Davy play
- * something chill" gets a song.
+ * something chill" gets a song. Replying to one of his messages works too, with
+ * no need for the name.
  *
  *   1. Just a command, with nothing but @mentions after it ("Davy ping",
  *      "Davy kick @someone") runs straight away, without the AI.
@@ -30,6 +33,25 @@ function addressed(body) {
   return match ? body.slice(match[0].length).trim() : null;
 }
 
+/**
+ * Davy's messages carry a mark in their id. They come from the same account as
+ * the owner's own messages and the rest of the bot's, so the sender can't tell
+ * them apart, and a list of them would be lost on every restart. Each bot has
+ * its own mark, so two in one group don't answer for each other.
+ */
+const markOf = (sock) => createHash("sha256").update(`davy:${numberOf(sock.user?.id)}`).digest("hex").slice(0, 8).toUpperCase();
+const messageId = (sock) => `3EB0${randomBytes(5).toString("hex").toUpperCase()}${markOf(sock)}`;
+const isFromDavy = (sock, quoted) => String(quoted?.key?.id || "").endsWith(markOf(sock));
+
+/** What a message says to Davy, by name or by replying to him, or null if it isn't for him. */
+function heard(sock, m, prefix) {
+  if (store.ownMessages.has(m.id)) return null; // the bot's own words: it could talk to itself
+  const named = addressed(m.body);
+  if (named !== null) return named;
+  const body = String(m.body || "").trim();
+  return body && !body.startsWith(prefix) && isFromDavy(sock, m.quoted) ? body : null;
+}
+
 // Drastic, though open to people below the owner.
 const DRASTIC = new Set(["fumigate", "revoke", "optout", "divorce", "retire"]);
 const mustBeNamed = (cmd) => ["owner", "sudo"].includes(cmd.permission) || DRASTIC.has(cmd.name);
@@ -46,11 +68,12 @@ const keyOf = (ctx) => `${ctx.chat}:${ctx.sender}`;
 const LIMIT = 30;
 const WINDOW = 10 * 60_000;
 const asked = new LRU({ max: 500, ttl: WINDOW });
-function withinLimit(sender) {
+/** "ok", then "tell" them once that they're out, then "ignore": another bot might answer every time. */
+function allowance(sender) {
   const recent = (asked.get(sender) || []).filter((at) => Date.now() - at < WINDOW);
-  if (recent.length >= LIMIT) return false;
+  if (recent.length > LIMIT) return "ignore";
   asked.set(sender, [...recent, Date.now()]);
-  return true;
+  return recent.length < LIMIT ? "ok" : "tell";
 }
 
 const words = (text) => String(text || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -68,11 +91,13 @@ function opening(text) {
 
 /** Run a command for whoever is talking to Davy. Its output goes to the chat as usual. */
 async function execute(parent, command, text) {
-  const { buildContext } = require("../../lib/ctx");
   const { checkPermission } = require("../../handlers/message");
 
   const args = text ? text.split(/\s+/) : [];
-  const ctx = await buildContext({ sock: parent.sock, m: parent.m, command, args, text, prefix: parent.prefix });
+  // Replying to Davy is talking to him. It doesn't make him the one to kick.
+  const { sock } = parent;
+  const m = isFromDavy(sock, parent.m.quoted) ? { ...parent.m, quoted: { ...parent.m.quoted, sender: "" } } : parent.m;
+  const ctx = await buildContext({ sock, m, command, args, text, prefix: parent.prefix });
   const denial = checkPermission(command, ctx);
   if (denial) return { ok: false, text: denial };
 
@@ -82,7 +107,7 @@ async function execute(parent, command, text) {
   const said = [];
   const note = (content) => said.push(typeof content === "string" ? content : content?.text || content?.caption || `[sent ${Object.keys(content || {})[0]}]`);
   const { reply, send } = ctx;
-  ctx.reply = (content, options) => (note(content), reply(content, options));
+  ctx.reply = (content, options) => (note(content), reply(content, { messageId: messageId(sock), ...options }));
   ctx.send = (jid, content, options) => (note(content), send(jid, content, options));
 
   try {
@@ -194,12 +219,13 @@ function question(ctx, prompt) {
   const q = ctx.quoted;
   if (!q) return prompt;
   const what = q.text ? `"""${clip(q.text, 2000)}"""` : `[a ${q.type.replace("Message", "")}, which you can't see but commands can]`;
-  return `${prompt}\n\n[For context, they're replying to this message:]\n${what}`;
+  return `${prompt}\n\n[For context, they're replying to this message${isFromDavy(ctx.sock, q) ? " of yours" : ""}:]\n${what}`;
 }
 
 /** Work out what they want, and do it or answer it. Returns what's left to say. */
 async function ask(ctx, prompt) {
-  if (!ctx.isOwner && !withinLimit(ctx.sender)) return "😮‍💨 That's a lot of questions! Give me a few minutes.";
+  const allowed = ctx.isOwner ? "ok" : allowance(ctx.sender);
+  if (allowed !== "ok") return allowed === "tell" ? "😮‍💨 That's a lot of questions! Give me a few minutes." : "";
 
   const past = history.get(keyOf(ctx)) || [];
   const { text, calls } = await ai.respond({
@@ -237,21 +263,24 @@ async function run(ctx, prompt) {
     const result = await execute(ctx, typed.command, typed.args);
     return result.ok ? "" : result.text;
   };
-  // "yes" is a command too (.accept), but here it's an answer to Davy.
-  if (typed?.bare && !/^yes\b/i.test(prompt)) return asTyped();
-  if (!ai.isConfigured() && typed) return asTyped();
+  // Said by name, "Davy love" is .love. As a reply to something he said it's
+  // conversation, as "yes" always is, though it's a command too (.accept).
+  const named = addressed(ctx.m.body) !== null || ctx.m.body.trim().startsWith(ctx.prefix);
+  const isCommand = named && typed;
+  if (isCommand && typed.bare && !/^yes\b/i.test(prompt)) return asTyped();
+  if (isCommand && !ai.isConfigured()) return asTyped();
 
   try {
     return await ask(ctx, prompt);
   } catch (err) {
-    if (typed) return asTyped();
+    if (isCommand) return asTyped();
     return `😕 ${err.message}`;
   }
 }
 
 /** Plain conversation, for `.chatbot`: no commands. */
 async function chat(text, key, sender) {
-  if (!withinLimit(sender)) return "";
+  if (allowance(sender) !== "ok") return "";
   const past = history.get(key) || [];
   const reply = await ai.respond({
     input: [{ role: "developer", content: `You are ${NAME}, the assistant inside a WhatsApp bot. ${STYLE}` }, ...past.flat(), { role: "user", content: text }],
@@ -260,4 +289,4 @@ async function chat(text, key, sender) {
   return reply.text;
 }
 
-module.exports = { NAME, addressed, run, chat, catalogue, LIMIT };
+module.exports = { NAME, heard, messageId, run, chat, catalogue, LIMIT };
