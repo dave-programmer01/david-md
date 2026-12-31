@@ -5,6 +5,7 @@ const registry = require("../lib/registry");
 const { serialize } = require("../lib/serialize");
 const { buildContext } = require("../lib/ctx");
 const hooks = require("./hooks");
+const antidelete = require("./antidelete");
 
 const PERMISSION_MESSAGES = {
   group: "❌ This command only works inside a group.",
@@ -78,7 +79,7 @@ async function handleOne(sock, raw) {
   if (!m) return;
 
   // Keep a copy for antidelete before anything else can touch it.
-  store.messageCache.set(m.id, m);
+  await antidelete.remember(sock, m);
 
   // Meta AI's thread is `.autoai` plumbing, not a conversation. Its replies go
   // to whoever asked the question and never reach the router or the passive

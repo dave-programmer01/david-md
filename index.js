@@ -20,6 +20,7 @@ const store = require("./src/store");
 const registry = require("./src/lib/registry");
 const { restoreSession } = require("./src/lib/session");
 const { handleMessageUpsert } = require("./src/handlers/message");
+const { rememberEdit } = require("./src/handlers/antidelete");
 const { handleParticipantsUpdate, handleGroupsUpdate } = require("./src/handlers/group");
 const { handleCall } = require("./src/handlers/call");
 const { rehydrateSchedules } = require("./src/utils/schedule");
@@ -198,6 +199,7 @@ async function startBot() {
   });
 
   sock.ev.on("messages.upsert", (upsert) => handleMessageUpsert(sock, upsert));
+  sock.ev.on("messages.update", (updates) => updates.forEach(rememberEdit));
   sock.ev.on("group-participants.update", (u) => handleParticipantsUpdate(sock, u).catch((e) => console.error("group event:", e.message)));
   sock.ev.on("groups.update", (u) => handleGroupsUpdate(sock, u).catch(() => {}));
   sock.ev.on("call", (calls) => handleCall(sock, calls).catch(() => {}));

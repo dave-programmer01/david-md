@@ -184,6 +184,12 @@ Make the bot an **admin** and it can moderate:
 .mute 30              lock the group for 30 minutes
 ```
 
+WhatsApp lets any group admin delete anyone's messages, and nothing can prevent
+that. When an admin deletes one of *yours*, though, the bot sends it straight
+back, unless you deleted it yourself. `.antidelete mine off` turns that off, and
+`.antidelete on` reposts everyone else's deleted messages too. It remembers
+messages while it's running, so a restart forgets the ones from before it.
+
 ### Community economy
 
 A multiplayer game for your groups: jobs, banking, a stock market, businesses,

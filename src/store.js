@@ -33,6 +33,10 @@ module.exports = {
   // Antidelete: recent messages, so a revoked one can be reposted.
   messageCache: new LRU({ max: 800, ttl: 30 * 60_000 }),
 
+  // The owner's own group messages, kept for as long as an admin can still
+  // delete them (a little over two days), so they can be put back.
+  myMessages: new LRU({ max: 1000, ttl: 72 * 3600_000 }),
+
   // Antispam: "<chat>:<sender>" -> timestamps of recent messages.
   spamCounters: new LRU({ max: 500, ttl: 60_000 }),
 

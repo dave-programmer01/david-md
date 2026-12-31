@@ -49,22 +49,28 @@ function sameUser(left, right) {
 const findParticipant = (participants, identities) =>
   (participants || []).find((p) => sameUser(identitiesOf(p), identities));
 
+/** Did the bot's owner write this message? They usually share its account, but needn't. */
+async function isOwnerMessage(sock, m) {
+  if (m.fromMe) return true;
+  const senderIds = m.senderIds?.length ? m.senderIds : [m.sender].filter(Boolean);
+  const botIds = [sock.user?.id, sock.user?.lid].filter(Boolean).map(jidNormalizedUser);
+  if (sameUser(senderIds, botIds)) return true;
+  const ownerNumber = String((await db.get("ownerNumber")) || "").replace(/[^0-9]/g, "");
+  return !!ownerNumber && senderIds.some((jid) => numberOf(jid) === ownerNumber);
+}
+
 async function buildContext({ sock, m, command = null, args = [], text = "", prefix = "." }) {
   const botJid = jidNormalizedUser(sock.user?.id || "");
   // The bot has both identities too, and which one appears in a group's
   // participant list depends on that group's addressing mode.
   const botIds = [botJid, sock.user?.lid].filter(Boolean).map(jidNormalizedUser);
-  const ownerNumber = String((await db.get("ownerNumber")) || "").replace(/[^0-9]/g, "");
   const sudoList = await db.raw().all(db.SUDO);
 
   // Every way this sender might be addressed — phone JID, LID, device-suffixed.
   const senderIds = m.senderIds?.length ? m.senderIds : [m.sender].filter(Boolean);
   const senderNumber = numberOf(m.sender);
 
-  const isOwner =
-    m.fromMe ||
-    sameUser(senderIds, botIds) ||
-    (!!ownerNumber && senderIds.some((jid) => numberOf(jid) === ownerNumber));
+  const isOwner = await isOwnerMessage(sock, m);
   const isSudo = isOwner || senderIds.some((jid) => !!sudoList[jid]);
 
   let groupMeta = null;
@@ -167,6 +173,7 @@ async function buildContext({ sock, m, command = null, args = [], text = "", pre
 }
 
 module.exports = {
+  isOwnerMessage,
   buildContext, groupMetadata, metaCache, numberOf, toJid,
   identitiesOf, sameUser, findParticipant,
 };
