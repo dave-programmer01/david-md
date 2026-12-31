@@ -184,6 +184,9 @@ Davy kick @user               same as .kick @user
 
 Reply to anything he sends and he answers, no name needed.
 
+He's rude to everybody except you, as a joke. To change that, edit `NICE` and
+`MEAN` in `src/utils/providers/davy.js`.
+
 He runs commands as whoever is asking, so a member who can't `.kick` can't get
 Davy to do it either. Owner commands and drastic ones, like removing everyone,
 only run when you say the command's own name.

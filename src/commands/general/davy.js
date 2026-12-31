@@ -16,7 +16,9 @@ module.exports = {
     const say = (text) => ctx.reply(text, { messageId: davy.messageId(ctx.sock) });
     if (!prompt && !ctx.quoted?.text) {
       return say(
-        `👋 Hey ${ctx.pushName}! Say my name, then whatever you want:\n\n` +
+        (ctx.isOwner
+          ? `👋 Hey boss! Say my name, then whatever you want:\n\n`
+          : `🙄 What do you want, ${ctx.pushName}? Say my name, then spit it out:\n\n`) +
           `*Davy how are you*\n*Davy play something chill*\n*Davy make this a sticker*  _(replying to a photo)_\n*Davy ping*\n\n` +
           `I can chat, or run any command in ${ctx.prefix}menu for you. Reply to me to keep talking, no name needed.`
       );

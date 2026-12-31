@@ -1,6 +1,6 @@
 const db = require("../db");
 const store = require("../store");
-const { groupMetadata, findParticipant } = require("../lib/ctx");
+const { groupMetadata, findParticipant, isOwnerMessage } = require("../lib/ctx");
 const { jidNormalizedUser } = require("@whiskeysockets/baileys");
 
 const GROUP_LINK = /chat\.whatsapp\.com\/[A-Za-z0-9]{10,}/i;
@@ -292,7 +292,7 @@ async function chatbot(sock, m) {
   if (m.isGroup && !(m.mentions || []).includes(botJid) && m.quoted?.sender !== botJid) return false;
 
   try {
-    const answer = await davy.chat(m.body, `${m.chat}:${m.sender}`, m.sender);
+    const answer = await davy.chat(m.body, `${m.chat}:${m.sender}`, m.sender, await isOwnerMessage(sock, m));
     if (answer) await sock.sendMessage(m.chat, { text: answer }, { quoted: m.raw });
   } catch (err) {
     console.error("chatbot failed:", err.message);
