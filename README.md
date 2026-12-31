@@ -1,6 +1,6 @@
 # David-MD
 
-A multi-purpose WhatsApp bot with **270 commands** — stickers, group moderation,
+A multi-purpose WhatsApp bot with **269 commands** — stickers, group moderation,
 downloads, media editing, a full community economy game and more. Deploy your own copy in a couple of minutes.
 
 ---
@@ -171,6 +171,27 @@ Send `.menu` for the full command list. Some things to try first:
 
 Settings apply instantly — no restart.
 
+### Davy, the AI
+
+Start a message with **Davy** and say what you want. No prefix needed.
+
+```
+Davy how are you              chats back
+Davy play something chill     picks a song and plays it
+Davy make this a sticker      reply to a photo with it
+Davy kick @user               same as .kick @user
+```
+
+He runs commands as whoever is asking, so a member who can't `.kick` can't get
+Davy to do it either. Owner commands and drastic ones, like removing everyone,
+only run when you say the command's own name.
+
+He needs an OpenAI key: make one at [platform.openai.com](https://platform.openai.com/api-keys),
+add some credit, and set it as `OPENAI_API_KEY` in your host's variables. Anyone
+who can use your bot can spend that credit, so set a monthly spending limit on
+OpenAI's site too. What people say to Davy, and the message they're replying to,
+is sent to OpenAI; other messages aren't, unless you turn on `.chatbot`.
+
 ### In groups
 
 Make the bot an **admin** and it can moderate:
@@ -271,15 +292,16 @@ The same caveat as YouTube applies: use a spare account, not your main one.
 **Settings or balances keep resetting** — your host wipes its disk and there's no
 database. Add Redis on Railway, or the Postgres add-on on Heroku.
 
-**`.ai` says it needs a key** — put an Anthropic key in `config.js`. Every other
-command works without one.
+**Davy says there's no OpenAI key** — set `OPENAI_API_KEY` in your host's
+variables (or `config.js`). Until then he still runs commands said outright,
+like "Davy ping".
 
 ---
 
 ## Development
 
 ```bash
-npm run check     # loads all 270 commands, validates the registry, renders the menu
+npm run check     # loads all 269 commands, validates the registry, renders the menu
 npm run test:economy   # plays through the whole economy, then fuzzes it
 npm run test:hangman   # plays hangman through the real message handler
 ```

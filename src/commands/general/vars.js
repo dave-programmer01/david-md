@@ -8,10 +8,10 @@ const CATEGORY = "General";
 const EDITABLE = new Set([
   "OWNER_NUMBER", "OWNER_NAME", "BOT_NAME", "PREFIX", "MODE",
   "REJECT_CALLS", "ALWAYS_ONLINE", "AUTO_REACT",
-  "STICKER_PACK", "STICKER_AUTHOR", "ANTHROPIC_API_KEY", "DATABASE_URL", "REDIS_URL",
+  "STICKER_PACK", "STICKER_AUTHOR", "OPENAI_API_KEY", "OPENAI_MODEL", "DATABASE_URL", "REDIS_URL",
 ]);
 
-const SECRET = new Set(["SESSION_ID", "ANTHROPIC_API_KEY", "DATABASE_URL", "REDIS_URL", "HEROKU_API_KEY"]);
+const SECRET = new Set(["SESSION_ID", "OPENAI_API_KEY", "DATABASE_URL", "REDIS_URL", "HEROKU_API_KEY"]);
 
 const mask = (key, value) => {
   if (!value) return "_(empty)_";
@@ -142,7 +142,7 @@ module.exports = [
     name: "delvar",
     category: CATEGORY,
     desc: "Clear a setting back to empty",
-    usage: ".delvar ANTHROPIC_API_KEY",
+    usage: ".delvar OPENAI_API_KEY",
     permission: "owner",
     execute: async (ctx) => {
       const key = ctx.args[0]?.toUpperCase();

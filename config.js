@@ -69,13 +69,17 @@ const AUTO_REACT = true;
 const STICKER_PACK = "David-md";
 const STICKER_AUTHOR = "David";
 
-// ─── OPTIONAL: AI COMMANDS ─────────────────────────────────────────────
-// Needed only for .ai and .chatbot.  Get a key at console.anthropic.com
-// (.autoai uses Meta AI inside WhatsApp and needs no key — a key just makes
-//  its command-picking smarter.)
-// Leave empty if you don't want them — every other command still works.
+// ─── OPTIONAL: DAVY, THE AI ────────────────────────────────────────────
+// "Davy hi" chats, "Davy play something chill" plays a song. Needs an OpenAI
+// key from platform.openai.com/api-keys, on an account with credit.
+// The key spends your money, so treat it like a password: on a host with a
+// Variables page, set it there under the same name instead of here.
+// Without one, Davy still runs commands said outright, like "Davy ping".
 
-const ANTHROPIC_API_KEY = "";
+const OPENAI_API_KEY = "";
+
+// Which OpenAI model Davy uses. This one is quick and very cheap.
+const OPENAI_MODEL = "gpt-6-luna";
 
 // ─── OPTIONAL: DATABASE ────────────────────────────────────────────────
 // Leave empty and your settings are saved to files in the data/ folder.
@@ -109,7 +113,8 @@ module.exports = {
   AUTO_REACT,
   STICKER_PACK,
   STICKER_AUTHOR,
-  ANTHROPIC_API_KEY,
+  OPENAI_API_KEY,
+  OPENAI_MODEL,
   DATABASE_URL,
   REDIS_URL,
 };

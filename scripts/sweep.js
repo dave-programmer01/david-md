@@ -18,7 +18,7 @@ const DESTRUCTIVE = new Set([
 
 // Commands that reach out to a third-party service.
 const NETWORKED = new Set([
-  "ai", "tts", "upload", "url", "img", "find", "ig",
+  "tts", "upload", "url", "img", "find", "ig",
   "insta", "fb", "story", "pinterest", "tiktok",
   "song", "play", "yta", "video", "ytv", "yts", "spotify",
 ]);

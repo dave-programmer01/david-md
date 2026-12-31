@@ -16,7 +16,7 @@ module.exports = [
       const keys = [
         "SESSION_ID", "OWNER_NUMBER", "OWNER_NAME", "BOT_NAME", "PREFIX", "MODE",
         "REJECT_CALLS", "ALWAYS_ONLINE", "AUTO_REACT",
-        "STICKER_PACK", "STICKER_AUTHOR", "ANTHROPIC_API_KEY", "DATABASE_URL", "REDIS_URL",
+        "STICKER_PACK", "STICKER_AUTHOR", "OPENAI_API_KEY", "OPENAI_MODEL", "DATABASE_URL", "REDIS_URL",
       ];
 
       const lines = keys.map((key) => {
@@ -57,7 +57,7 @@ module.exports = [
         `┃◬│ Anti-delete     : ${all.antidelete || "off ❌"}`,
         `┃◬│ Auto-download   : ${flag(all.autodl)}`,
         `┃◬│ Chatbot         : ${flag(all.chatbot)}`,
-        `┃◬│ AutoAI          : ${flag(all.autoai)}`,
+        `┃◬│ Davy (AI)       : ${S.OPENAI_API_KEY ? "on ✅" : "needs an OpenAI key ❌"}`,
         `┃◬│`,
         `┃◬│ Sticker pack    : ${all.stickerPack}`,
         `┃◬│ Sticker author  : ${all.stickerAuthor}`,

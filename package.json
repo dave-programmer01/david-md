@@ -13,11 +13,11 @@
     "test:economy": "node scripts/economy-test.js",
     "test:hangman": "node scripts/hangman-test.js",
     "test:antidelete": "node scripts/antidelete-test.js",
+    "test:davy": "node scripts/davy-test.js",
     "test:downloads": "node scripts/downloads-test.js",
     "test:identity": "node scripts/identity-test.js"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.68.0",
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@whiskeysockets/baileys": "7.2.4",
     "an-array-of-english-words": "^2.0.0",

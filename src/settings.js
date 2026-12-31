@@ -45,7 +45,8 @@ const settings = {
   STICKER_PACK: pick("STICKER_PACK", "David-md"),
   STICKER_AUTHOR: pick("STICKER_AUTHOR", "David"),
 
-  ANTHROPIC_API_KEY: String(pick("ANTHROPIC_API_KEY", "")).trim(),
+  OPENAI_API_KEY: String(pick("OPENAI_API_KEY", "")).trim(),
+  OPENAI_MODEL: String(pick("OPENAI_MODEL", "gpt-6-luna")).trim(),
   DATABASE_URL: String(pick("DATABASE_URL", "")).trim(),
   REDIS_URL: String(pick("REDIS_URL", "")).trim(),
 

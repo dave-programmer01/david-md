@@ -3,7 +3,6 @@ const store = require("../../store");
 const registry = require("../../lib/registry");
 const menu = require("../../lib/menu");
 const S = require("../../settings");
-const ai = require("../../utils/providers/ai");
 const { toJid, numberOf } = require("../../lib/ctx");
 
 const CATEGORY = "General";
@@ -86,28 +85,6 @@ module.exports = [
         `💤 You're now AFK${ctx.text ? `: _${ctx.text}_` : ""}.\n\n` +
           `_I'll let people know if they tag you. Send any message to come back._`
       );
-    },
-  },
-
-  {
-    name: "ai",
-    aliases: ["gpt", "claude", "ask"],
-    category: CATEGORY,
-    desc: "Ask a question and get an answer",
-    usage: ".ai why is the sky blue?",
-    permission: "public",
-    execute: async (ctx) => {
-      const prompt = ctx.text || ctx.quoted?.text;
-      if (!prompt) return ctx.reply(`*Usage:* ${ctx.prefix}ai <your question>`);
-      if (!ai.isConfigured()) {
-        return ctx.reply(
-          "🔑 This needs an API key.\n\n" +
-            "Open *config.js*, put your key in *ANTHROPIC_API_KEY* (get one at console.anthropic.com), and restart.\n\n" +
-            "_Every other command works without it._"
-        );
-      }
-      const answer = await ai.ask(prompt);
-      return ctx.reply(answer || "I didn't get a response — try again.");
     },
   },
 

@@ -34,8 +34,8 @@
       "value": "private",
       "required": false
     },
-    "ANTHROPIC_API_KEY": {
-      "description": "Optional. Only needed for the .ai and .chatbot commands — get one at console.anthropic.com. Every other command works without it.",
+    "OPENAI_API_KEY": {
+      "description": "Optional. Lets people talk to the bot by name (\"Davy play something chill\") and powers .chatbot — get one at platform.openai.com/api-keys. Every command works without it.",
       "required": false
     },
     "DATABASE_URL": {

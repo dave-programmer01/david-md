@@ -6,6 +6,7 @@ const { serialize } = require("../lib/serialize");
 const { buildContext } = require("../lib/ctx");
 const hooks = require("./hooks");
 const antidelete = require("./antidelete");
+const davy = require("../utils/providers/davy");
 
 const PERMISSION_MESSAGES = {
   group: "❌ This command only works inside a group.",
@@ -81,11 +82,6 @@ async function handleOne(sock, raw) {
   // Keep a copy for antidelete before anything else can touch it.
   await antidelete.remember(sock, m);
 
-  // Meta AI's thread is `.autoai` plumbing, not a conversation. Its replies go
-  // to whoever asked the question and never reach the router or the passive
-  // hooks — otherwise the bot would sit there chatting with Meta AI on its own.
-  if (require("../utils/providers/metaai").intercept(m)) return;
-
   // Ignore backlog delivered on reconnect — otherwise every command queued
   // while the bot was offline fires at once the moment it returns.
   if (m.timestamp && m.timestamp < store.botStartTimestamp - 60_000) {
@@ -115,9 +111,12 @@ async function handleOne(sock, raw) {
   // ── Command routing ────────────────────────────────────────────────────
   const prefix = (await db.get("prefix")) || S.PREFIX;
   const body = (m.body || "").trim();
-  if (!body.startsWith(prefix)) return;
+  // "Davy play despacito" is ".davy play despacito": same bans, same modes, same
+  // permissions. The bot's own messages don't count, or it could talk to itself.
+  const toDavy = store.ownMessages.has(m.id) ? null : davy.addressed(body);
+  if (toDavy === null && !body.startsWith(prefix)) return;
 
-  const withoutPrefix = body.slice(prefix.length).trim();
+  const withoutPrefix = toDavy === null ? body.slice(prefix.length).trim() : `davy ${toDavy}`;
   if (!withoutPrefix) return;
 
   const parts = withoutPrefix.split(/\s+/);
@@ -160,7 +159,8 @@ async function handleOne(sock, raw) {
   if (denial) return void (await ctx.reply(denial));
 
   store.stats.commands += 1;
-  store.lastCommand.set(m.chat, { name, args, text });
+  // For `.retry`, which mustn't find itself. Davy records what he ran.
+  if (!["retry", "davy"].includes(cmd.name)) store.lastCommand.set(m.chat, { name, args, text });
 
   const autoReact = (await db.get("autoReact")) && cmd.react !== false;
   try {
