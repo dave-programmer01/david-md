@@ -3,8 +3,6 @@ const { spotifyTrack } = require("../../utils/providers/misc");
 
 const CATEGORY = "Download";
 
-const YT = /https?:\/\/(?:\w+\.)?(?:youtube\.com|youtu\.be)\/\S+/i;
-
 const clock = (seconds) => {
   if (!seconds) return "unknown";
   const m = Math.floor(seconds / 60);
@@ -12,16 +10,23 @@ const clock = (seconds) => {
   return `${m}:${String(s).padStart(2, "0")}`;
 };
 
-/** Resolve either a YouTube link or a search phrase to one video. */
-async function resolve(ctx) {
-  const query = (ctx.text || ctx.quoted?.text || "").trim();
-  if (!query) return null;
+/** Resolve either a YouTube link or a search phrase to one video, and get it. */
+async function getVideo(query) {
+  const url = query.match(ytdlp.YT_LINK)?.[0] || (await ytdlp.search(query, 1))[0]?.url;
+  return url ? ytdlp.video(url, 480) : null;
+}
 
-  const link = query.match(YT)?.[0];
-  if (link) return link;
-
-  const [first] = await ytdlp.search(query, 1);
-  return first?.url || null;
+/**
+ * Send a song. When YouTube wouldn't serve it, this is SoundCloud's best match
+ * rather than the exact video, so it says what it sent.
+ */
+async function sendSong(ctx, { buffer, meta, source }, name = meta.title) {
+  await ctx.reply({ audio: buffer, mimetype: "audio/mpeg", fileName: `${name}.mp3` });
+  if (source !== "SoundCloud") return;
+  return ctx.reply(
+    `🎵 *${meta.title}*\n_${meta.uploader} · ${clock(meta.duration)} · from SoundCloud_\n\n` +
+      `YouTube isn't letting the bot in right now, so this is the closest match I could get.`
+  );
 }
 
 const fetchCommand = ({ name, aliases = [], desc, kind }) => ({
@@ -33,8 +38,7 @@ const fetchCommand = ({ name, aliases = [], desc, kind }) => ({
   permission: "public",
   execute: async (ctx) => {
     const query = (ctx.text || ctx.quoted?.text || "").trim();
-    const url = await resolve(ctx);
-    if (!url) {
+    if (!query) {
       return ctx.reply(
         `*Usage:* ${ctx.prefix}${name} <song name or link>\n\n` +
           `${ctx.prefix}${name} bohemian rhapsody\n${ctx.prefix}${name} https://youtu.be/abc123`
@@ -43,35 +47,11 @@ const fetchCommand = ({ name, aliases = [], desc, kind }) => ({
 
     await ctx.reply(`⏳ Downloading the ${kind === "audio" ? "audio" : "video"}…`);
 
-    let result;
-    try {
-      result = kind === "audio" ? await ytdlp.audio(url) : await ytdlp.video(url, 480);
-    } catch (err) {
-      // YouTube blocks datacentre IPs with a bot check; SoundCloud doesn't. For
-      // an audio *search* (not a bare YouTube link) we can quietly retry there
-      // rather than failing — slowed/remix tracks especially tend to live on
-      // SoundCloud anyway. If SoundCloud has nothing, surface the original
-      // YouTube error, which carries the cookies-file advice.
-      const searchable = kind === "audio" && query && !YT.test(query);
-      if (searchable) {
-        const [sc] = await ytdlp.scSearch(query, 1).catch(() => []);
-        if (sc) {
-          await ctx.reply("🔁 YouTube blocked this server — grabbing it from SoundCloud instead…");
-          result = await ytdlp.audio(sc.url);
-        }
-      }
-      if (!result) throw err;
-    }
+    const result = kind === "audio" ? await ytdlp.song(query) : await getVideo(query);
+    if (!result) return ctx.reply(`❌ Couldn't find *${query}*.`);
+    if (kind === "audio") return sendSong(ctx, result);
+
     const { meta } = result;
-
-    if (kind === "audio") {
-      return ctx.reply({
-        audio: result.buffer,
-        mimetype: "audio/mpeg",
-        fileName: `${meta.title}.mp3`,
-      });
-    }
-
     return ctx.reply({
       video: result.buffer,
       caption:
@@ -135,20 +115,13 @@ module.exports = [
 
       // Spotify's own audio is DRM-protected and can't be downloaded, so the
       // track's title and artist are read from its public oEmbed data and the
-      // matching audio is fetched from YouTube instead.
+      // matching audio is fetched from YouTube or SoundCloud instead.
       const track = await spotifyTrack(url);
       if (!track.query) return ctx.reply("❌ Couldn't read the track name from that link.");
 
-      const [match] = await ytdlp.search(`${track.query} audio`, 1);
-      if (!match) return ctx.reply(`❌ Couldn't find *${track.title}* to download.`);
-
-      const { buffer, meta } = await ytdlp.audio(match.url);
-
-      return ctx.reply({
-        audio: buffer,
-        mimetype: "audio/mpeg",
-        fileName: `${track.title || meta.title}.mp3`,
-      });
+      const found = await ytdlp.song(track.query);
+      if (!found) return ctx.reply(`❌ Couldn't find *${track.title}* to download.`);
+      return sendSong(ctx, found, track.title || found.meta.title);
     },
   },
 ];

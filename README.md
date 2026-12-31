@@ -233,25 +233,33 @@ install it (see the VPS section).
 with `yt-dlp -U`. These commands depend on third-party sites and break from time
 to time; that is inherent to what they do, not a bug in the bot.
 
-**"Sign in to confirm you're not a bot"** — YouTube refuses datacentre IPs,
-which is what every cloud host has. Retrying across player clients does not
-help; they all get the same answer.
+**"Sign in to confirm you're not a bot"** — YouTube refuses most datacentre
+addresses, which is what every cloud host has. Retrying, other player clients
+and Proof-of-Origin tokens don't lift it.
 
-The Docker image solves this properly: it ships Deno (so yt-dlp can decipher
-signatures) and a **Proof-of-Origin token provider**, which is what actually
-satisfies that check. If you use the image, this should just work.
+Songs carry on regardless: `.play`, `.song`, `.yta` and `.spotify` fall back to
+SoundCloud and say so when they do. Many official uploads there are locked, so
+you may get someone's re-upload; adding the artist's name helps.
 
-Not using Docker? You'll hit the block on any cloud host. Either run the image,
-or export YouTube cookies to a file and point `YT_COOKIES` at it — noting that
-a logged-in account's cookies used from a datacentre IP can get that account
-flagged, so prefer a throwaway.
+To get YouTube itself back, videos included, give the bot YouTube cookies. An
+account used from a datacentre can get flagged or banned, so use a spare one,
+never your main one:
+
+1. Open a private browser window and sign in to YouTube with the spare account.
+2. Export the youtube.com cookies with a "cookies.txt" extension, then close the
+   window without signing out. YouTube replaces the cookies of open sessions.
+3. Set `YT_COOKIES` in your host's variables to the *contents* of that file (on
+   Railway: Variables → New Variable), or to its path if you can upload files.
+
+Those cookies are a login. Never post them in a chat or commit them. When they
+expire, `.video` says so; export fresh ones.
 
 **Instagram: "wouldn't give this server that post" / profile lookups fail** —
 Instagram rate-limits logged-out requests from datacentre IPs far sooner than
 from phones, and shows cloud servers a login wall for most profile pages. Public
 posts usually work again after a few minutes. If they keep failing, export
-Instagram cookies from a logged-in browser (a "cookies.txt" extension does it),
-upload the file, and point `IG_COOKIES` at its path. That also enables stories.
+Instagram cookies from a logged-in browser (a "cookies.txt" extension does it)
+and set `IG_COOKIES` to the file's contents or its path. That also enables stories.
 The same caveat as YouTube applies: use a spare account, not your main one.
 
 **Settings or balances keep resetting** — your host wipes its disk and there's no

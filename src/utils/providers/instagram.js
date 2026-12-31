@@ -1,4 +1,5 @@
 const fs = require("fs");
+const cookies = require("../cookies");
 const ytdlp = require("./ytdlp");
 const { UA } = require("./search");
 
@@ -67,10 +68,7 @@ function parse(input) {
 // caveat: an account used from a datacentre IP can get flagged, so use a
 // spare one.
 
-function cookiesFile() {
-  const file = process.env.IG_COOKIES;
-  return file && fs.existsSync(file) ? file : null;
-}
+const cookiesFile = () => cookies.file("IG_COOKIES", "instagram.com");
 
 /** The instagram.com cookies from a Netscape cookies.txt, as a Cookie header. */
 function cookieHeader() {

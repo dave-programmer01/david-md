@@ -27,20 +27,15 @@ module.exports = {
     }
 
     // A direct SoundCloud link downloads straight off; anything else is a
-    // search, and the top hit is what gets sent.
-    let url = input.match(SC_URL)?.[0];
-    if (!url) {
-      await ctx.reply("🔎 Searching SoundCloud…");
-      const [first] = await ytdlp.scSearch(input, 1);
-      if (!first) return ctx.reply(`❌ Nothing on SoundCloud for *${input}*.`);
-      url = first.url;
-    }
+    // search, and the best match that isn't locked is what gets sent.
+    const url = input.match(SC_URL)?.[0];
+    await ctx.reply(url ? "⏳ Downloading…" : "🔎 Searching SoundCloud…");
 
-    await ctx.reply("⏳ Downloading…");
-
-    // Oversize is caught inside audio() with a friendly message the handler
+    // Oversize is caught in there with a friendly message the handler
     // surfaces, so there's nothing to guard here.
-    const { buffer, meta } = await ytdlp.audio(url);
+    const found = url ? await ytdlp.audio(url) : await ytdlp.scAudio(input);
+    if (!found) return ctx.reply(`❌ Nothing on SoundCloud that can be downloaded for *${input}*.`);
+    const { buffer, meta } = found;
 
     return ctx.reply({
       audio: buffer,

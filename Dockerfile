@@ -21,9 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Deno — yt-dlp needs a JavaScript runtime to decipher YouTube signatures.
 # Without one it warns "extraction without a JS runtime has been deprecated"
-# and silently falls back to a narrow set of player clients, which are exactly
-# the ones YouTube challenges with "Sign in to confirm you're not a bot" on
-# datacenter IPs like Railway's.
+# and silently falls back to a narrow set of player clients.
 RUN ARCH="$(dpkg --print-architecture)" \
     && case "$ARCH" in \
          amd64) DENO_ARCH=x86_64-unknown-linux-gnu ;; \
@@ -41,26 +39,31 @@ RUN ARCH="$(dpkg --print-architecture)" \
 
 # PO Token provider.
 #
-# YouTube refuses datacentre IPs outright — every player client answers "Sign
-# in to confirm you're not a bot", so retrying across clients cannot help. A
-# Proof-of-Origin token is what actually satisfies that check. yt-dlp has the
-# framework built in but ships no provider; this is the standard one, run
-# through the deno runtime that's already here.
+# Some of YouTube's player clients only hand out formats to requests carrying a
+# Proof-of-Origin token. yt-dlp has the framework built in but ships no
+# provider; this is the standard one, run through the deno runtime that's
+# already here. It does NOT lift "Sign in to confirm you're not a bot": that is
+# YouTube refusing the server's address, and only cookies get past it.
+#
+# The plugin and the script must be the same version — a different major version
+# makes the plugin refuse to work at all — so both are pinned together.
+ARG BGUTIL_VERSION=2.0.2
 ENV DENO_DIR=/opt/deno-cache
 RUN apt-get update && apt-get install -y --no-install-recommends python3-pip \
-    && pip install --break-system-packages --no-cache-dir bgutil-ytdlp-pot-provider \
+    && pip install --break-system-packages --no-cache-dir "bgutil-ytdlp-pot-provider==${BGUTIL_VERSION}" \
     && mkdir -p /opt/bgutil \
-    && curl -fsSL https://github.com/Brainicism/bgutil-ytdlp-pot-provider/archive/refs/tags/1.3.1.tar.gz -o /tmp/bgutil.tgz \
+    && curl -fsSL https://github.com/Brainicism/bgutil-ytdlp-pot-provider/archive/refs/tags/${BGUTIL_VERSION}.tar.gz -o /tmp/bgutil.tgz \
     && tar xzf /tmp/bgutil.tgz -C /opt/bgutil --strip-components=1 \
     && rm -f /tmp/bgutil.tgz \
     && cd /opt/bgutil/server \
-    && deno install --allow-scripts \
+    && deno install --allow-scripts=npm:canvas --frozen \
     && deno cache src/generate_once.ts \
     && chmod -R a+rX /opt/bgutil /opt/deno-cache \
     && apt-get purge -y python3-pip && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
 
 ENV BGUTIL_POT_SCRIPT=/opt/bgutil/server/src/generate_once.ts
+ENV YTDLP_AUTO_UPDATE=1
 
 WORKDIR /app
 
@@ -80,8 +83,6 @@ ENV NODE_ENV=production
 # tini reaps the ffmpeg and yt-dlp child processes; without it they pile up as
 # zombies over a long-running deployment.
 ENTRYPOINT ["/usr/bin/tini", "--"]
-# Self-heal on every boot: YouTube and TikTok break yt-dlp's extractors every
-# few weeks, and a stale binary is the usual cause of "it worked before". A
-# restart now refreshes it (capped at 30s so a slow GitHub never blocks boot),
-# so users no longer have to rebuild the whole image to fix downloads.
-CMD ["sh", "-c", "timeout 45 yt-dlp --update-to nightly >/dev/null 2>&1 || true; exec node index.js"]
+# yt-dlp is kept fresh by the bot itself (src/utils/ytcheck.js), not here: a host
+# with its own start command, like Railway's in railway.json, never runs this.
+CMD ["node", "index.js"]

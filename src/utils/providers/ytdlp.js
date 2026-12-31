@@ -5,6 +5,7 @@ const path = require("path");
 const crypto = require("crypto");
 const sharp = require("sharp");
 const mediaUtil = require("../media");
+const cookies = require("../cookies");
 
 /**
  * Every download command routes through yt-dlp rather than a per-site scraper
@@ -36,13 +37,24 @@ const BIN = localBinary("yt-dlp", "YTDLP_PATH") || "yt-dlp";
 const MAX_BYTES = 48 * 1024 * 1024;
 
 /**
- * YouTube challenges datacenter IPs with "Sign in to confirm you're not a bot",
- * and which player client you present changes how often that happens. There is
- * no single client that always works, so the ones that need no login are tried
- * in turn. `default` goes first because with a JS runtime present (deno, in the
- * Docker image) it gives the best formats.
+ * The formats one YouTube player client hands out can be refused while
+ * another's work, so a few are tried in turn. `default` goes first: it's
+ * yt-dlp's own pick of whatever works best at the moment. None of these needs a
+ * Proof-of-Origin token, which can take most of a minute to make.
  */
-const YT_CLIENTS = ["default", "tv_simply", "web_safari", "mweb", "tv"];
+const YT_CLIENTS = ["default", "tv", "web_safari"];
+
+/**
+ * "Sign in to confirm you're not a bot" is different: YouTube has turned this
+ * server's address away, as it does with most datacentres, and every client
+ * hears the same. So it's asked twice at most, and then left alone for a while
+ * — songs come from SoundCloud meanwhile. Cookies (YT_COOKIES) or another
+ * address are the only things that lift it.
+ */
+const isBotCheck = (message) => /not a bot/i.test(String(message));
+const BLOCK_TTL = 15 * 60_000;
+let blockedUntil = 0;
+const youtubeBlocked = () => Date.now() < blockedUntil;
 
 /**
  * Errors worth retrying on a different player client.
@@ -68,20 +80,17 @@ function youtubeArgs(client) {
   const deno = localBinary("deno", "DENO_PATH");
   if (deno && !process.env.DENO_ON_PATH) args.push("--js-runtimes", `deno:${deno}`);
 
-  // A Proof-of-Origin token is the only thing that answers YouTube's
-  // "confirm you're not a bot" from a datacentre address — no player client
-  // gets past it without one. Set by the Docker image; absent elsewhere, in
-  // which case yt-dlp simply carries on without a token.
+  // Where to make Proof-of-Origin tokens, for when yt-dlp picks a client that
+  // needs one. Set by the Docker image; absent elsewhere, in which case yt-dlp
+  // simply carries on without.
   if (process.env.BGUTIL_POT_SCRIPT && fs.existsSync(process.env.BGUTIL_POT_SCRIPT)) {
     args.push("--extractor-args", `youtubepot-bgutilscript:script_path=${process.env.BGUTIL_POT_SCRIPT}`);
   }
 
-  // A cookies file lifts the bot check outright. Optional — most installs
-  // never need it, and cookies from a logged-in account used via a datacenter
-  // IP can get that account flagged, so it stays opt-in.
-  if (process.env.YT_COOKIES && fs.existsSync(process.env.YT_COOKIES)) {
-    args.push("--cookies", process.env.YT_COOKIES);
-  }
+  // Cookies from a logged-in browser are what gets past the bot check. They can
+  // get that account flagged when used from a datacentre, so it stays opt-in.
+  const jar = cookies.file("YT_COOKIES", "youtube.com");
+  if (jar) args.push("--cookies", jar);
   if (client && client !== "default") {
     args.push("--extractor-args", `youtube:player_client=${client}`);
   }
@@ -90,7 +99,7 @@ function youtubeArgs(client) {
 
 const isYouTube = (url) => /(?:youtube\.com|youtu\.be)/i.test(String(url));
 
-function run(args, { timeout = 180_000 } = {}) {
+function run(args, { timeout = 180_000, okCodes = [0] } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(BIN, args, { stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
@@ -115,7 +124,7 @@ function run(args, { timeout = 180_000 } = {}) {
 
     child.on("close", (code) => {
       clearTimeout(timer);
-      if (code === 0) return resolve(stdout);
+      if (okCodes.includes(code)) return resolve(stdout);
       const reason = String(stderr).split("\n").filter(Boolean).pop() || `exit ${code}`;
       reject(new Error(reason.replace(/^ERROR:\s*/i, "")));
     });
@@ -148,6 +157,8 @@ function clientOrder() {
 async function withClientFallback(url, operation) {
   if (!isYouTube(url)) return operation(null);
 
+  let refusals = 0;
+  let last;
   for (const client of clientOrder()) {
     try {
       const result = await operation(client);
@@ -157,25 +168,22 @@ async function withClientFallback(url, operation) {
     } catch (err) {
       if (!isRetryable(err.message)) throw err;
       if (preferred?.client === client) preferred = null;
-      console.log(`  ↳ "${client}" client failed (${err.message.split("\n")[0].slice(0, 60)}) — trying the next`);
+      last = err;
+      console.log(`  ↳ "${client}" client failed (${err.message.split("\n")[0].slice(0, 60)})`);
+      if (isBotCheck(err.message) && (++refusals === 2 || youtubeBlocked())) break;
     }
   }
 
-  // Whether the Proof-of-Origin provider is even present changes the advice
-  // entirely: no provider means the fix is a rebuild, not "wait a while".
-  const hasPot = process.env.BGUTIL_POT_SCRIPT && fs.existsSync(process.env.BGUTIL_POT_SCRIPT);
-
+  if (!refusals) throw last;
+  if (!youtubeBlocked()) {
+    console.log(`  ↳ YouTube is refusing this server's address — songs come from SoundCloud for the next ${BLOCK_TTL / 60_000} minutes`);
+  }
+  blockedUntil = Date.now() + BLOCK_TTL;
   throw new Error(
-    "YouTube is blocking this server — it asked to \"confirm you're not a bot\".\n\n" +
-      (hasPot
-        ? "Even with a Proof-of-Origin token, YouTube refused every player client. " +
-          "This is usually temporary from a busy datacentre address — try again in a " +
-          "few minutes. If it persists, the owner can supply a cookies file via the " +
-          "YT_COOKIES variable."
-        : "This deploy has *no Proof-of-Origin provider*, which is what defeats this " +
-          "block on a datacentre IP. The owner needs to *rebuild the Docker image* — a " +
-          "plain restart won't pick it up. See the bot's startup log: it prints " +
-          "whether the bypass is present.")
+    "YouTube is refusing this server right now — it asks it to \"confirm you're not a bot\", as it does with most cloud hosts.\n\n" +
+      (cookies.file("YT_COOKIES", "youtube.com")
+        ? "YouTube cookies are set (YT_COOKIES), so they have probably expired. The owner should export fresh ones."
+        : "Songs still work by name, through SoundCloud. For videos, the owner can add YouTube cookies (YT_COOKIES — see the README).")
   );
 }
 
@@ -221,6 +229,41 @@ async function search(query, limit = 5) {
   }));
 }
 
+// Versions nobody means unless they say so.
+const VARIANT = /\b(remix|cover|sped ?up|fast|slowed|reverb|live|instrumental|karaoke|mash-?up|edit|nightcore|8d|type beat|acoustic|bootleg|snippet|tutorial|reaction|mix|refix|re-?flip|flip|freestyle|repitched|dance)\b/gi;
+const PREVIEW = 31; // seconds — what SoundCloud serves of songs it only sells
+const LONGEST = 45 * 60; // about what fits in MAX_BYTES at 128K
+const plain = (text) => String(text || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+const wordsOf = (text) => plain(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const FILLER = new Set("by ft feat featuring the a an and official audio video music lyrics lyric visualizer visualiser hd hq mp3 prod song".split(" "));
+
+/**
+ * SoundCloud results, likeliest first: the ones that name what was asked for
+ * and little else, aren't some other version of it, and that people play. The
+ * best match is usually the artist's own upload. That one is often locked, but
+ * its length gives away which of the others are the same recording.
+ */
+function rank(query, results) {
+  const asked = new Set(wordsOf(query));
+  const wanted = [...asked].filter((w) => !FILLER.has(w));
+  const score = (r) => {
+    const title = new Set(wordsOf(r.title));
+    const uploader = plain(r.uploader).replace(/[^\p{L}\p{N}]+/gu, "");
+    const has = (w) => title.has(w) || (w.length > 2 && uploader.includes(w)); // "rema" is "heisrema"
+    const named = wanted.length ? wanted.filter(has).length / wanted.length : 1;
+    const extra = [...title].filter((w) => !asked.has(w) && !FILLER.has(w)).length;
+    const variants = (plain(`${r.title} ${r.uploader}`).match(VARIANT) || []).filter((v) => !plain(query).includes(v)).length;
+    return named * 4 - Math.min(2, variants) * 1.5 - Math.min(6, extra) * 0.25 - (r.duration > 900 ? 2 : 0) + Math.log10((r.views || 0) + 1) / 8;
+  };
+  const scored = results
+    .filter((r) => !r.duration || (r.duration > PREVIEW && r.duration < LONGEST))
+    .map((r) => ({ r, s: score(r) }))
+    .sort((a, b) => b.s - a.s);
+  const length = scored[0]?.r.duration;
+  for (const it of scored) if (length && Math.abs(it.r.duration - length) <= 4) it.s += 1;
+  return scored.sort((a, b) => b.s - a.s).map(({ r }) => r);
+}
+
 /**
  * SoundCloud search. Unlike YouTube it isn't bot-checked, so it needs none of
  * the player-client fallback or PoT machinery — a plain scsearch does it.
@@ -238,6 +281,7 @@ async function scSearch(query, limit = 5) {
       title: e.title || "Unknown",
       uploader: e.uploader || e.channel || "Unknown",
       duration: e.duration || 0,
+      views: e.view_count || 0,
       url: e.url,
     }));
 }
@@ -252,8 +296,11 @@ async function withTempDir(fn) {
   }
 }
 
+/** What finished downloading into `dir`; a failed attempt can leave a partial file behind. */
+const finished = async (dir) => (await fs.promises.readdir(dir)).filter((f) => !/\.(part|ytdl)(-Frag\d+)?$/.test(f));
+
 async function readOnlyFile(dir) {
-  const files = await fs.promises.readdir(dir);
+  const files = await finished(dir);
   if (!files.length) throw new Error("Nothing was downloaded.");
   const file = path.join(dir, files[0]);
   const stat = await fs.promises.stat(file);
@@ -288,22 +335,93 @@ async function fetchMedia(url, buildArgs) {
     const stdout = await withClientFallback(url, (client) =>
       run([...buildArgs(dir, client), "--print-json", url])
     );
-
-    let meta = {};
-    // --print-json emits one JSON object per download; progress lines can be
-    // interleaved, so take the last line that actually parses.
-    for (const line of String(stdout).split("\n").reverse()) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith("{")) continue;
-      try {
-        meta = JSON.parse(trimmed);
-        break;
-      } catch {}
-    }
-
-    const file = await readOnlyFile(dir);
-    return { ...file, meta: shapeMeta(meta, url) };
+    if (isYouTube(url)) blockedUntil = 0; // it let us in
+    return collect(dir, stdout, url);
   });
+}
+
+/** The one file in `dir`, with the metadata yt-dlp printed about it. */
+async function collect(dir, stdout, url) {
+  let meta = {};
+  // --print-json emits one JSON object per download; progress lines can be
+  // interleaved, so take the last line that actually parses.
+  for (const line of String(stdout).split("\n").reverse()) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("{")) continue;
+    try {
+      meta = JSON.parse(trimmed);
+      break;
+    } catch {}
+  }
+
+  const file = await readOnlyFile(dir);
+  return { ...file, meta: shapeMeta(meta, url) };
+}
+
+/**
+ * The best match for some words on SoundCloud, as mp3, or null.
+ *
+ * Labels lock many official uploads (DRM), and those can't be downloaded. So
+ * yt-dlp gets the whole ranked list and stops at the first one that works.
+ */
+async function scAudio(query) {
+  const found = rank(query, await scSearch(query, 20)).slice(0, 10);
+  if (!found.length) return null;
+  return withTempDir(async (dir) => {
+    const stdout = await run([
+      "-f", "bestaudio/best",
+      "-x", "--audio-format", "mp3", "--audio-quality", "128K",
+      "--no-warnings", "--no-playlist", "--concurrent-fragments", "4",
+      "--ignore-errors", "--max-downloads", "1", "--match-filters", `duration>${PREVIEW}`,
+      "-o", path.join(dir, "%(title).80s.%(ext)s"),
+      "--print-json",
+      ...found.map((r) => r.url),
+    ], { okCodes: [0, 1, 101] }); // 101: stopped at --max-downloads; 1: some were locked
+    if (!(await finished(dir)).length) return null;
+    return collect(dir, stdout, found[0].url);
+  });
+}
+
+/** What a YouTube video is called, from its public embed data, which isn't bot-checked. */
+async function titleOf(url) {
+  const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  if (!res?.ok) return null;
+  const { title = "", author_name: author = "" } = await res.json().catch(() => ({}));
+  const name = title.replace(/[([][^)\]]*\b(official|video|audio|lyrics?|visuali[sz]er|hd|hq|4k|mv)\b[^)\]]*[)\]]/gi, " ").replace(/\s+/g, " ").trim();
+  if (!name) return null;
+  return /\s[-–—|]\s/.test(name) ? name : `${author.replace(/( - Topic|VEVO)$/i, "")} ${name}`.trim();
+}
+
+const YT_LINK = /https?:\/\/(?:\w+\.)?(?:youtube\.com|youtu\.be)\/\S+/i;
+
+/**
+ * A song as mp3, from its name or a YouTube link: from YouTube, or from
+ * SoundCloud when YouTube won't have us. Null if neither has it.
+ */
+async function song(input) {
+  const link = String(input).match(YT_LINK)?.[0];
+  let failure = null;
+  if (!youtubeBlocked()) {
+    try {
+      const url = link || (await search(input, 1))[0]?.url;
+      if (url) return { ...(await audio(url)), source: "YouTube" };
+    } catch (err) {
+      failure = err;
+    }
+  }
+
+  const query = link ? await titleOf(link) : input;
+  if (query) {
+    try {
+      const found = await scAudio(query);
+      if (found) return { ...found, source: "SoundCloud" };
+    } catch (err) {
+      console.log(`  ↳ SoundCloud failed too (${err.message.split("\n")[0].slice(0, 80)})`);
+    }
+  }
+  if (youtubeBlocked()) throw new Error("YouTube is refusing this server right now, and SoundCloud has no copy that can be downloaded. Try wording it differently, or add the artist's name.");
+  if (failure) throw failure;
+  return null;
 }
 
 /** Audio as mp3, for `.song` / `.yta` / `.mp3` / `.spotify`. */
@@ -483,4 +601,4 @@ async function media(url, { args = [], photos = false } = {}) {
   return { files, meta };
 }
 
-module.exports = { run, available, info, search, scSearch, audio, video, media, MAX_BYTES, BIN };
+module.exports = { run, available, info, search, scSearch, scAudio, rank, song, titleOf, audio, video, media, youtubeArgs, YT_LINK, MAX_BYTES, BIN };

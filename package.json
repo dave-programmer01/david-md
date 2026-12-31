@@ -12,6 +12,7 @@
     "sweep": "node scripts/sweep.js",
     "test:economy": "node scripts/economy-test.js",
     "test:hangman": "node scripts/hangman-test.js",
+    "test:downloads": "node scripts/downloads-test.js",
     "test:identity": "node scripts/identity-test.js"
   },
   "dependencies": {

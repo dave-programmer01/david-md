@@ -58,22 +58,27 @@ async function upload(buffer, filename = "file.bin") {
 
 /**
  * Spotify streams are DRM-protected and cannot be downloaded. What works — and
- * what every bot in this space actually does — is read the track's title and
- * artist from Spotify's public oEmbed endpoint, then fetch the matching audio
- * from YouTube.
+ * what every bot in this space actually does — is read the track's title from
+ * Spotify's public oEmbed endpoint and its artist from the track's embed, then
+ * fetch the matching audio from elsewhere.
  */
 async function spotifyTrack(url) {
-  const res = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`, {
-    headers: { "User-Agent": UA },
-    signal: AbortSignal.timeout(20_000),
-  });
+  const get = (from) => fetch(from, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20_000) });
+  const id = url.match(/track[/:](\w+)/)?.[1];
+  const [res, embed] = await Promise.all([
+    get(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`),
+    // Without it, the title alone still finds most songs.
+    id ? get(`https://open.spotify.com/embed/track/${id}`).then((r) => r.text()).catch(() => "") : "",
+  ]);
   if (!res.ok) throw new Error("Couldn't read that Spotify link.");
   const data = await res.json();
+  // oEmbed gives "Artist - Track" or just the track name depending on type.
+  const name = String(data.title || "").replace(/\s*[-–]\s*song( and lyrics)? by\s*/i, " ").trim();
+  const artist = JSON.parse(embed.match(/"artists":\[\{"name":("(?:[^"\\]|\\.)*")/)?.[1] || '""');
   return {
     title: data.title || "",
     thumbnail: data.thumbnail_url || null,
-    // oEmbed gives "Artist - Track" or just the track name depending on type.
-    query: String(data.title || "").replace(/\s*[-–]\s*song( and lyrics)? by\s*/i, " ").trim(),
+    query: name && artist && !name.toLowerCase().includes(artist.toLowerCase()) ? `${artist} ${name}` : name,
   };
 }
 
