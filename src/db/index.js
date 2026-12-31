@@ -58,7 +58,6 @@ const DEFAULTS = {
   alwaysOnline: S.ALWAYS_ONLINE,
   autoReact: S.AUTO_REACT,
   antidelete: false,
-  keepMine: true,
   autodl: false,
   chatbot: false,
   autoai: false,

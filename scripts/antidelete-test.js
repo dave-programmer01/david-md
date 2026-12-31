@@ -66,6 +66,13 @@ const textIn = (s) => s?.message.extendedTextMessage;
   assert(!textIn(out[0])?.contextInfo?.isForwarded, "without a forwarded label");
   assert(!out[0].message.senderKeyDistributionMessage, "without the original's encryption keys");
 
+  for (const antidelete of [false, "off", "on", "dm"]) {
+    settings = { antidelete, ownerNumber: "15550000001" };
+    const back = await remove(await mine({ conversation: "always" }));
+    assert(back.length === 1 && back[0].jid === GROUP && textIn(back[0])?.text === "always", `the same with .antidelete ${antidelete || "never set"}`, back);
+  }
+  settings = {};
+
   let again = await remove(out[0].id);
   assert(textIn(again[0])?.text === "hello all", "the copy comes back too", again);
   let rounds = 2;
@@ -103,8 +110,6 @@ const textIn = (s) => s?.message.extendedTextMessage;
   assert(!(await remove(await mine({ conversation: "oops" }), MY_LID)).length, "one I delete myself");
   assert(!(await remove(await mine({ viewOnceMessageV2: { message: { imageMessage: { ...media, viewOnce: true } } } }))).length, "view-once media");
   assert(!(await remove(await receive({ participant: ANN }, { conversation: "ann" }), ADMIN, ANN)).length, "other people's, with anti-delete off");
-  settings = { keepMine: false };
-  assert(!(await remove(await mine({ conversation: "x" }))).length, "mine, when turned off");
 
   console.log("\n── Everyone else, with anti-delete on ────────\n");
   settings = { antidelete: "on" };

@@ -55,7 +55,6 @@ module.exports = [
         `┃◬│ Always online   : ${flag(all.alwaysOnline)}`,
         `┃◬│ Reject calls    : ${flag(all.rejectCalls)}`,
         `┃◬│ Anti-delete     : ${all.antidelete || "off ❌"}`,
-        `┃◬│ Keep my messages: ${flag(all.keepMine)}`,
         `┃◬│ Auto-download   : ${flag(all.autodl)}`,
         `┃◬│ Chatbot         : ${flag(all.chatbot)}`,
         `┃◬│ AutoAI          : ${flag(all.autoai)}`,

@@ -186,8 +186,8 @@ Make the bot an **admin** and it can moderate:
 
 WhatsApp lets any group admin delete anyone's messages, and nothing can prevent
 that. When an admin deletes one of *yours*, though, the bot sends it straight
-back, unless you deleted it yourself. `.antidelete mine off` turns that off, and
-`.antidelete on` reposts everyone else's deleted messages too. It remembers
+back, unless you deleted it yourself. This is always on and has nothing to do
+with `.antidelete`, which reposts everyone else's deleted messages. It remembers
 messages while it's running, so a restart forgets the ones from before it.
 
 ### Community economy

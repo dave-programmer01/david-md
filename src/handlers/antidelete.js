@@ -93,8 +93,8 @@ async function maybeHandleRevoke(sock, m) {
   const mine = store.myMessages.get(proto.key?.id);
   if (mine) {
     store.myMessages.delete(proto.key.id);
-    // The owner can still delete their own messages.
-    const wanted = mine.chat === m.chat && !(await isOwnerMessage(sock, m)) && (await db.get("keepMine"));
+    // Always on, whatever `.antidelete` says. Only the owner can delete these.
+    const wanted = mine.chat === m.chat && !(await isOwnerMessage(sock, m));
     if (wanted && mine.fromMe) {
       await resend(sock, mine);
       return true;

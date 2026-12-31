@@ -133,29 +133,17 @@ module.exports = [
     name: "antidelete",
     category: CATEGORY,
     desc: "Repost messages that get deleted",
-    usage: ".antidelete on | dm | off | mine on | mine off",
+    usage: ".antidelete on | dm | off",
     permission: "owner",
     execute: async (ctx) => {
       const wanted = ctx.args[0]?.toLowerCase();
-      const mine = ctx.args[1]?.toLowerCase();
-      if (wanted === "mine" && ["on", "off"].includes(mine)) {
-        await db.set("keepMine", mine === "on");
-        return ctx.reply(
-          mine === "on"
-            ? "✅ If someone else deletes your message in a group, I'll put it straight back."
-            : "✅ Your own messages stay deleted when an admin deletes them."
-        );
-      }
       if (!["on", "off", "dm"].includes(wanted)) {
         const current = await db.get("antidelete");
         return ctx.reply(
           `Anti-delete is *${current || "off"}*.\n\n` +
             `\`${ctx.prefix}antidelete on\`  — repost in the same chat\n` +
             `\`${ctx.prefix}antidelete dm\`  — send it to you privately instead\n` +
-            `\`${ctx.prefix}antidelete off\`\n\n` +
-            `Putting *your own* group messages back is *${(await db.get("keepMine")) ? "on" : "off"}*.\n\n` +
-            `\`${ctx.prefix}antidelete mine on\`  — if someone else deletes one, send it again\n` +
-            `\`${ctx.prefix}antidelete mine off\``
+            `\`${ctx.prefix}antidelete off\``
         );
       }
       await db.set("antidelete", wanted === "off" ? false : wanted);
